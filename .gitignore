@@ -1,0 +1,15 @@
+# Local build/test artifacts
+obj/
+dist/
+*.zip
+*.user
+.vs/
+
+# Game assets, decompiled references and dev-only tools (not redistributed)
+art/
+screenshots/
+_ref/
+tools/
+
+# Local screenshots are replaced by curated files under media/
+# Keep media/ tracked.
