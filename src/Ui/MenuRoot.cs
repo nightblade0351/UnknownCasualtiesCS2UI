@@ -811,9 +811,6 @@ namespace UCCS2
 
             Text bl = Ui.Txt(box, "BgLabel", I18n.T("home.appearance.background"), 20, 0xb6dcf6, TextAnchor.MiddleLeft, 1f, true);
             Ui.Place(bl.rectTransform, Ui.TL, Ui.TL, 40f, -82f, 160f, 32f);
-            Text bh = Ui.Txt(box, "BgHint", L("来自加载等待画面", "From map loading screens"), 14, 0x8fa9bf, TextAnchor.MiddleLeft);
-            Ui.Place(bh.rectTransform, Ui.TL, Ui.TL, 136f, -86f, 560f, 26f);
-
             string curBg = HomeLook.CurrentBackground;
             int curChar = Mathf.Clamp(Store.App.homeCharacter, 0, 2);
             for (int i = 0; i < HomeLook.BackgroundIds.Length; i++)
@@ -844,7 +841,9 @@ namespace UCCS2
             Text cl = Ui.Txt(box, "CharLabel", I18n.T("home.appearance.character"), 20, 0xb6dcf6, TextAnchor.MiddleLeft, 1f, true);
             Ui.Place(cl.rectTransform, Ui.TL, Ui.TL, 40f, -676f, 160f, 32f);
             Text ch = Ui.Txt(box, "CharHint", L("仅改变主界面展示，不影响游戏内选角", "Main-menu display only"), 14, 0x8fa9bf, TextAnchor.MiddleLeft);
-            Ui.Place(ch.rectTransform, Ui.TL, Ui.TL, 136f, -680f, 700f, 26f);
+            // 英文标题比中文宽，说明文字紧随标题实际宽度，避免“Character”和说明叠在一起。
+            float chX = 40f + cl.preferredWidth + 16f;
+            Ui.Place(ch.rectTransform, Ui.TL, Ui.TL, chX, -680f, Mathf.Max(300f, 1400f - chX), 26f);
             for (int i = 0; i < 3; i++)
             {
                 bool sel = i == curChar;
@@ -1427,6 +1426,7 @@ namespace UCCS2
 
         public void RefreshLanguageDependent()
         {
+            I18n.ResetCache();
             RefreshTabStates();
         }
 

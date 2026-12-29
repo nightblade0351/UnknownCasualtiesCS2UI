@@ -15,6 +15,8 @@ namespace UCCS2
     {
         public string guid, name, version, location;
         public bool isSelf;
+        public bool disabled;
+        public bool pendingRestart;
     }
 
     public class SaveEntry
@@ -509,6 +511,7 @@ namespace UCCS2
         public static void ChangeLanguage(string reference)
         {
             Locale.ChangeLanguage(reference);
+            I18n.ResetCache();
         }
 
         // ---- 存档 ----
@@ -569,7 +572,7 @@ namespace UCCS2
                 if (!File.Exists(path)) continue;
                 SaveEntry e = new SaveEntry();
                 if (!FillMultiplayerWorld(path, e)) continue;
-                e.multiplayer = true; e.source = "official-mp"; e.title = "槽位 " + n; e.slot = n;
+                e.multiplayer = true; e.source = "official-mp"; e.title = B("槽位 " + n, "Slot " + n); e.slot = n;
                 try
                 {
                     string mpPath = Path.Combine(dir, slot, "mp.json");
@@ -620,8 +623,8 @@ namespace UCCS2
                         if (!ok) { e.biome = meta != null && meta["layer"] != null ? (int)meta["layer"] : 0; e.mtime = File.GetLastWriteTime(dirs[i]); }
                         e.multiplayer = true; e.source = "coop-mp";
                         e.slot = man["slot"] != null ? (int)man["slot"] : 0;
-                        e.title = meta != null && meta["name"] != null ? meta["name"].ToString().Trim() : "联机存档";
-                        if (e.title.Length == 0) e.title = "联机存档";
+                        e.title = meta != null && meta["name"] != null ? meta["name"].ToString().Trim() : B("联机存档", "Multiplayer save");
+                        if (e.title.Length == 0) e.title = B("联机存档", "Multiplayer save");
                         e.host = meta != null && meta["hostName"] != null ? meta["hostName"].ToString().Trim() : "";
                         e.players = meta != null && meta["playerCount"] != null ? (int)meta["playerCount"] : 0;
                         if (meta != null && meta["savedAtUnix"] != null)
@@ -647,14 +650,14 @@ namespace UCCS2
                     if (covered.Contains(fn)) continue;
                     SaveEntry e = new SaveEntry();
                     if (!FillMultiplayerWorld(files[i], e)) continue;
-                    e.multiplayer = true; e.source = "coop-mp"; e.title = "旧版联机存档";
+                    e.multiplayer = true; e.source = "coop-mp"; e.title = B("旧版联机存档", "Legacy multiplayer save");
                     if (e.cId > 0) { if (seenCid.Contains(e.cId)) continue; seenCid.Add(e.cId); }
                     list.Add(e);
                 }
             }
-            AddCoopLegacy(list, seenCid, Path.Combine(root, "_session", "save.sv"), "当前会话");
-            AddCoopLegacy(list, seenCid, Path.Combine(root, "_session.previous", "save.sv"), "上一会话");
-            AddCoopLegacy(list, seenCid, Path.Combine(root, "save.sv"), "旧版会话");
+            AddCoopLegacy(list, seenCid, Path.Combine(root, "_session", "save.sv"), B("当前会话", "Current session"));
+            AddCoopLegacy(list, seenCid, Path.Combine(root, "_session.previous", "save.sv"), B("上一会话", "Previous session"));
+            AddCoopLegacy(list, seenCid, Path.Combine(root, "save.sv"), B("旧版会话", "Legacy session"));
         }
 
         private static void AddCoopLegacy(List<SaveEntry> list, HashSet<int> seenCid, string path, string title)
@@ -708,9 +711,9 @@ namespace UCCS2
                     }
                 }
                 catch { }
-                return "玩家";
+                return B("玩家", "Player");
             }
-            if (id.StartsWith("STEAM_", StringComparison.OrdinalIgnoreCase)) return "Steam 玩家";
+            if (id.StartsWith("STEAM_", StringComparison.OrdinalIgnoreCase)) return B("Steam 玩家", "Steam player");
             return id;
         }
 
@@ -1002,26 +1005,447 @@ namespace UCCS2
             return fallback;
         }
 
-        // ---- 已加载模组 ----
+        private static string B(string zh, string en) { return I18n.IsZh ? zh : en; }
+
+        // ---- 已加载模组 / 禁用列表（支持 .disabled 后缀与重启后清理） ----
+        private static readonly HashSet<string> _pendingEnabled = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> _pendingDeleted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private static string SelfPath { get { try { return typeof(Cs2UiPlugin).Assembly.Location ?? ""; } catch { return ""; } } }
+        private static string PluginRoot() { try { return BepInEx.Paths.PluginPath ?? ""; } catch { return ""; } }
+        private static string PatcherRoot() { try { return BepInEx.Paths.PatcherPluginPath ?? ""; } catch { return ""; } }
+        private static string GameRoot() { try { return Path.GetDirectoryName(Application.dataPath) ?? ""; } catch { return ""; } }
+        private static string ConfigRoot() { try { return BepInEx.Paths.ConfigPath ?? ""; } catch { return ""; } }
+        private static string StripDisabled(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return "";
+            return path.EndsWith(".disabled", StringComparison.OrdinalIgnoreCase) ? path.Substring(0, path.Length - 9) : path;
+        }
+        private static bool PathEq(string a, string b)
+        {
+            try { return string.Equals(Path.GetFullPath(a).TrimEnd('\\', '/'), Path.GetFullPath(b).TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+        private static bool PathUnder(string child, string root)
+        {
+            try
+            {
+                string c = Path.GetFullPath(child).TrimEnd('\\', '/');
+                string r = Path.GetFullPath(root).TrimEnd('\\', '/');
+                return c.Length > r.Length && c.StartsWith(r + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+        private static bool IsSelfPath(string basePath)
+        {
+            string self = SelfPath;
+            return self.Length > 0 && PathEq(basePath, self);
+        }
+        private static bool IsLoadedPath(string basePath)
+        {
+            try
+            {
+                foreach (KeyValuePair<string, PluginInfo> kv in Chainloader.PluginInfos)
+                    if (kv.Value != null && kv.Value.Location != null && PathEq(StripDisabled(kv.Value.Location), basePath)) return true;
+            }
+            catch { }
+            return false;
+        }
+        private static void InspectAssembly(string file, out string name, out string version)
+        {
+            name = ""; version = "";
+            try
+            {
+                AssemblyName an = AssemblyName.GetAssemblyName(file);
+                if (an != null) { name = an.Name ?? ""; version = an.Version != null ? an.Version.ToString() : ""; }
+            }
+            catch { }
+            if (name.Length == 0)
+            {
+                name = Path.GetFileNameWithoutExtension(StripDisabled(file));
+                name = name.TrimEnd('.');
+            }
+        }
+
         public static List<ModEntry> LoadedMods()
         {
             List<ModEntry> list = new List<ModEntry>();
+            HashSet<string> loadedBase = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 foreach (KeyValuePair<string, PluginInfo> kv in Chainloader.PluginInfos)
                 {
+                    PluginInfo pi = kv.Value;
+                    if (pi == null) continue;
                     ModEntry e = new ModEntry();
-                    e.guid = kv.Value.Metadata.GUID;
-                    e.name = kv.Value.Metadata.Name;
-                    e.version = kv.Value.Metadata.Version != null ? kv.Value.Metadata.Version.ToString() : "";
-                    e.location = kv.Value.Location != null ? kv.Value.Location : "";
-                    e.isSelf = e.guid == Cs2UiPlugin.Guid;
+                    e.guid = pi.Metadata.GUID;
+                    e.name = pi.Metadata.Name;
+                    e.version = pi.Metadata.Version != null ? pi.Metadata.Version.ToString() : "";
+                    e.location = pi.Location != null ? pi.Location : "";
+                    string basePath = StripDisabled(e.location);
+                    loadedBase.Add(basePath);
+                    if (_pendingDeleted.Contains(basePath)) continue; // 本次已删除、重启后消失的文件不再列出
+                    e.isSelf = e.guid == Cs2UiPlugin.Guid || IsSelfPath(basePath);
+                    if (e.location.Length > 0 && !File.Exists(e.location) && File.Exists(basePath + ".disabled"))
+                    {
+                        e.disabled = true; e.pendingRestart = true; e.location = basePath + ".disabled";
+                    }
                     list.Add(e);
                 }
             }
             catch (Exception e) { Log.Warn("读取模组列表失败：" + e.Message); }
-            list.Sort(delegate (ModEntry a, ModEntry b) { return string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase); });
+
+            // 扫描未加载的 .dll.disabled：让禁用模组在重启后仍在列表里，可重新启用或删除。
+            try
+            {
+                string[] roots = new string[] { PluginRoot(), PatcherRoot() };
+                for (int r = 0; r < roots.Length; r++)
+                {
+                    if (string.IsNullOrEmpty(roots[r]) || !Directory.Exists(roots[r])) continue;
+                    string[] files = Directory.GetFiles(roots[r], "*.dll.disabled", SearchOption.AllDirectories);
+                    for (int i = 0; i < files.Length; i++)
+                    {
+                        string basePath = StripDisabled(files[i]);
+                        if (loadedBase.Contains(basePath) || _pendingDeleted.Contains(basePath)) continue;
+                        bool exists = false;
+                        for (int k = 0; k < list.Count; k++) { if (PathEq(StripDisabled(list[k].location), basePath)) { exists = true; break; } }
+                        if (exists) continue;
+                        ModEntry e = new ModEntry();
+                        e.location = files[i]; e.disabled = true; e.isSelf = IsSelfPath(basePath);
+                        InspectAssembly(files[i], out e.name, out e.version);
+                        list.Add(e);
+                    }
+                }
+            }
+            catch (Exception e) { Log.Warn("扫描已禁用模组失败：" + e.Message); }
+
+            // 本次会话点过“启用”、但插件尚未加载的文件：保留在列表里显示“待重启”。
+            try
+            {
+                List<string> pending = new List<string>(_pendingEnabled);
+                for (int i = 0; i < pending.Count; i++)
+                {
+                    string basePath = pending[i];
+                    if (!File.Exists(basePath)) { _pendingEnabled.Remove(basePath); continue; }
+                    if (loadedBase.Contains(basePath) || _pendingDeleted.Contains(basePath)) continue;
+                    bool exists = false;
+                    for (int k = 0; k < list.Count; k++) { if (PathEq(StripDisabled(list[k].location), basePath)) { exists = true; break; } }
+                    if (exists) continue;
+                    ModEntry e = new ModEntry();
+                    e.location = basePath; e.pendingRestart = true; e.isSelf = IsSelfPath(basePath);
+                    InspectAssembly(basePath, out e.name, out e.version);
+                    list.Add(e);
+                }
+            }
+            catch { }
+
+            list.Sort(delegate (ModEntry a, ModEntry b)
+            {
+                int c = a.disabled.CompareTo(b.disabled);
+                if (c != 0) return c;
+                return string.Compare(a.name, b.name, StringComparison.OrdinalIgnoreCase);
+            });
             return list;
+        }
+
+        /// <summary>禁用/启用：禁用时给主 DLL 追加 .disabled；启用时去掉。重启后生效。</summary>
+        public static bool SetModDisabled(ModEntry m, bool disable, out string msg)
+        {
+            msg = "";
+            if (m == null || string.IsNullOrEmpty(m.location)) { msg = B("找不到模组文件", "Mod file not found"); return false; }
+            if (m.isSelf || IsSelfPath(StripDisabled(m.location))) { msg = B("CSTCU 本体不可禁用", "CSTCU itself cannot be disabled"); return false; }
+            string basePath = StripDisabled(m.location);
+            string disabledPath = basePath + ".disabled";
+            try
+            {
+                if (disable)
+                {
+                    if (!File.Exists(basePath))
+                    {
+                        if (File.Exists(disabledPath)) { m.disabled = true; m.location = disabledPath; msg = B("已经处于禁用状态", "Already disabled"); return true; }
+                        msg = B("找不到模组文件", "Mod file not found"); return false;
+                    }
+                    if (File.Exists(disabledPath)) File.Delete(disabledPath);
+                    File.Move(basePath, disabledPath);
+                    _pendingEnabled.Remove(basePath);
+                    bool loaded = IsLoadedPath(basePath);
+                    m.disabled = true; m.location = disabledPath; m.pendingRestart = loaded;
+                    msg = loaded ? B("已禁用，重启游戏后生效", "Disabled; takes effect after restart") : B("已禁用", "Disabled");
+                    return true;
+                }
+                if (!File.Exists(disabledPath))
+                {
+                    if (File.Exists(basePath)) { m.disabled = false; m.location = basePath; msg = B("已经处于启用状态", "Already enabled"); return true; }
+                    msg = B("找不到已禁用的模组文件", "Disabled mod file not found"); return false;
+                }
+                if (File.Exists(basePath)) { msg = B("目标文件已存在，无法启用", "Target file already exists; cannot enable"); return false; }
+                File.Move(disabledPath, basePath);
+                bool loadedNow = IsLoadedPath(basePath);
+                m.disabled = false; m.location = basePath; m.pendingRestart = !loadedNow;
+                if (!loadedNow) _pendingEnabled.Add(basePath);
+                msg = loadedNow ? B("已启用", "Enabled") : B("已启用，重启游戏后生效", "Enabled; takes effect after restart");
+                return true;
+            }
+            catch (Exception e) { msg = B("操作失败：", "Operation failed: ") + e.Message; return false; }
+        }
+
+        private static bool IsDedicatedDir(string dir, string basePath)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) return false;
+                string plugins = PluginRoot(), patchers = PatcherRoot();
+                bool under = PathUnder(dir, plugins) || PathUnder(dir, patchers);
+                if (!under || PathEq(dir, plugins) || PathEq(dir, patchers)) return false;
+                string bep = "";
+                try { bep = BepInEx.Paths.BepInExRootPath ?? ""; } catch { }
+                if (bep.Length > 0 && PathUnder(dir, Path.Combine(bep, "core"))) return false;
+                foreach (KeyValuePair<string, PluginInfo> kv in Chainloader.PluginInfos)
+                {
+                    PluginInfo pi = kv.Value;
+                    if (pi == null || pi.Location == null) continue;
+                    string other = StripDisabled(pi.Location);
+                    string od = Path.GetDirectoryName(other) ?? "";
+                    if (PathEq(od, dir) && !PathEq(other, basePath)) return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        private static bool IsProtectedPath(string path, HashSet<string> protectedPaths, string basePath)
+        {
+            try
+            {
+                string full = Path.GetFullPath(path);
+                if (protectedPaths.Contains(full)) return true;
+                string self = SelfPath;
+                if (self.Length > 0 && PathEq(full, self)) return true;
+                if (PathEq(full, PluginRoot()) || PathEq(full, PatcherRoot()) || PathEq(full, GameRoot()) || PathEq(full, ConfigRoot())) return true;
+                string bep = "";
+                try { bep = BepInEx.Paths.BepInExRootPath ?? ""; } catch { }
+                if (bep.Length > 0 && PathUnder(full, Path.Combine(bep, "core"))) return true;
+                return false;
+            }
+            catch { return true; }
+        }
+
+        private static void RemoveFileSafe(string path, List<string> pending, List<string> failures, ref int removed)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;
+                try { File.Delete(path); removed++; }
+                catch
+                {
+                    string moved = path + ".delete-pending";
+                    try
+                    {
+                        if (File.Exists(moved)) File.Delete(moved);
+                        File.Move(path, moved);
+                        pending.Add(moved);
+                    }
+                    catch (Exception ex) { failures.Add(Path.GetFileName(path) + "：" + ex.Message); }
+                }
+            }
+            catch (Exception e) { failures.Add(Path.GetFileName(path) + "：" + e.Message); }
+        }
+
+        private static void RemovePathSafe(string path, HashSet<string> protectedPaths, string basePath, List<string> pending, List<string> failures, ref int removed)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            try
+            {
+                string full = Path.GetFullPath(path);
+                if (IsProtectedPath(full, protectedPaths, basePath)) return;
+                if (File.Exists(full)) { RemoveFileSafe(full, pending, failures, ref removed); return; }
+                if (!Directory.Exists(full)) return;
+                // 先删文件（已加载 DLL 会改成 .delete-pending，重启后清掉），再删目录。
+                string[] files = null;
+                try { files = Directory.GetFiles(full, "*", SearchOption.AllDirectories); } catch { files = null; }
+                if (files != null) for (int i = 0; i < files.Length; i++) RemoveFileSafe(files[i], pending, failures, ref removed);
+                string[] dirs = null;
+                try { dirs = Directory.GetDirectories(full, "*", SearchOption.AllDirectories); } catch { dirs = null; }
+                if (dirs != null)
+                {
+                    Array.Sort(dirs, delegate (string a, string b) { return b.Length.CompareTo(a.Length); });
+                    for (int i = 0; i < dirs.Length; i++)
+                    {
+                        try { Directory.Delete(dirs[i], false); } catch { if (!pending.Contains(dirs[i])) pending.Add(dirs[i]); }
+                    }
+                }
+                try { Directory.Delete(full, true); removed++; }
+                catch { if (!pending.Contains(full)) pending.Add(full); }
+            }
+            catch (Exception e) { failures.Add(Path.GetFileName(path) + "：" + e.Message); }
+        }
+
+        private static void AppendPendingDelete(List<string> pending)
+        {
+            if (pending == null || pending.Count == 0) return;
+            try
+            {
+                string cfg = ConfigRoot(); if (cfg.Length == 0) return;
+                string file = Path.Combine(cfg, "CSTCU_pending_delete.txt");
+                HashSet<string> set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                if (File.Exists(file)) foreach (string line in File.ReadAllLines(file)) if (line.Trim().Length > 0) set.Add(line.Trim());
+                for (int i = 0; i < pending.Count; i++) if (!string.IsNullOrEmpty(pending[i])) set.Add(pending[i]);
+                File.WriteAllLines(file, new List<string>(set).ToArray());
+            }
+            catch (Exception e) { Log.Warn("写入待删除列表失败：" + e.Message); }
+        }
+
+        /// <summary>启动时清理上次因 DLL 被占用而延迟删除的文件/目录。</summary>
+        public static void ProcessPendingDeletes()
+        {
+            try
+            {
+                string cfg = ConfigRoot(); if (cfg.Length == 0) return;
+                string file = Path.Combine(cfg, "CSTCU_pending_delete.txt");
+                if (!File.Exists(file)) return;
+                string[] lines = File.ReadAllLines(file);
+                List<string> remain = new List<string>();
+                // 先文件，再目录。
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int i = 0; i < lines.Length; i++)
+                    {
+                        string p = (lines[i] ?? "").Trim();
+                        if (p.Length == 0 || remain.Contains(p)) continue;
+                        try
+                        {
+                            if (pass == 0)
+                            {
+                                if (File.Exists(p)) File.Delete(p);
+                            }
+                            else
+                            {
+                                if (Directory.Exists(p)) Directory.Delete(p, true);
+                            }
+                        }
+                        catch { remain.Add(p); }
+                    }
+                }
+                if (remain.Count == 0) File.Delete(file);
+                else File.WriteAllLines(file, remain.ToArray());
+            }
+            catch (Exception e) { Log.Warn("清理延迟删除失败：" + e.Message); }
+        }
+
+        /// <summary>删除模组：清理主文件、专属目录、配置与其它目录残留；占用文件改 .delete-pending，重启后清理。</summary>
+        public static bool DeleteMod(ModEntry m, out string msg)
+        {
+            msg = "";
+            if (m == null || string.IsNullOrEmpty(m.location)) { msg = B("找不到模组文件", "Mod file not found"); return false; }
+            string basePath = StripDisabled(m.location);
+            if (m.isSelf || IsSelfPath(basePath)) { msg = B("CSTCU 本体不可删除", "CSTCU itself cannot be deleted"); return false; }
+            string disabledPath = basePath + ".disabled";
+            if (!File.Exists(basePath) && !File.Exists(disabledPath)) { msg = B("找不到模组文件", "Mod file not found"); return false; }
+            string dir = Path.GetDirectoryName(basePath) ?? "";
+            string stem = Path.GetFileNameWithoutExtension(basePath);
+            string guid = m.guid ?? "";
+            string modName = (m.name ?? "").Trim();
+
+            HashSet<string> protectedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (KeyValuePair<string, PluginInfo> kv in Chainloader.PluginInfos)
+                    if (kv.Value != null && kv.Value.Location != null)
+                    {
+                        string p = Path.GetFullPath(StripDisabled(kv.Value.Location));
+                        if (!PathEq(p, basePath)) protectedPaths.Add(p);
+                    }
+            }
+            catch { }
+
+            List<string> tokens = new List<string>();
+            if (stem.Length >= 3) tokens.Add(stem);
+            if (guid.Length >= 3) tokens.Add(guid);
+
+            List<string> pending = new List<string>();
+            List<string> failures = new List<string>();
+            int removed = 0;
+
+            bool dedicated = IsDedicatedDir(dir, basePath);
+            if (dedicated) RemovePathSafe(dir, protectedPaths, basePath, pending, failures, ref removed);
+            else
+            {
+                RemovePathSafe(basePath, protectedPaths, basePath, pending, failures, ref removed);
+                RemovePathSafe(disabledPath, protectedPaths, basePath, pending, failures, ref removed);
+                RemovePathSafe(Path.ChangeExtension(basePath, ".pdb"), protectedPaths, basePath, pending, failures, ref removed);
+                RemovePathSafe(Path.ChangeExtension(basePath, ".xml"), protectedPaths, basePath, pending, failures, ref removed);
+            }
+
+            // 配置：guid.cfg / 程序集名.cfg / 同名数据目录。
+            string cfgRoot = ConfigRoot();
+            if (cfgRoot.Length > 0)
+            {
+                for (int t = 0; t < tokens.Count; t++)
+                {
+                    RemovePathSafe(Path.Combine(cfgRoot, tokens[t] + ".cfg"), protectedPaths, basePath, pending, failures, ref removed);
+                    RemovePathSafe(Path.Combine(cfgRoot, tokens[t]), protectedPaths, basePath, pending, failures, ref removed);
+                }
+                if (modName.Length >= 4)
+                {
+                    RemovePathSafe(Path.Combine(cfgRoot, modName + ".cfg"), protectedPaths, basePath, pending, failures, ref removed);
+                    RemovePathSafe(Path.Combine(cfgRoot, modName), protectedPaths, basePath, pending, failures, ref removed);
+                }
+            }
+
+            // 其它文件夹里的同名 DLL / 补丁 / 残留。
+            string[] roots = new string[] { PluginRoot(), PatcherRoot() };
+            for (int r = 0; r < roots.Length; r++)
+            {
+                string root = roots[r];
+                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
+                if (!dedicated && PathUnder(root, dir) && PathEq(root, dir)) { }
+                string[] files = null;
+                try { files = Directory.GetFiles(root, "*", SearchOption.AllDirectories); } catch { files = null; }
+                if (files != null)
+                {
+                    for (int f = 0; f < files.Length; f++)
+                    {
+                        string fn = Path.GetFileName(files[f]);
+                        bool hit = fn.Equals(stem + ".dll", StringComparison.OrdinalIgnoreCase)
+                            || fn.Equals(stem + ".dll.disabled", StringComparison.OrdinalIgnoreCase)
+                            || fn.Equals(stem + ".pdb", StringComparison.OrdinalIgnoreCase)
+                            || fn.Equals(stem + ".xml", StringComparison.OrdinalIgnoreCase);
+                        if (!hit) continue;
+                        if (PathEq(files[f], basePath) || PathEq(files[f], disabledPath)) continue;
+                        RemovePathSafe(files[f], protectedPaths, basePath, pending, failures, ref removed);
+                    }
+                }
+                // 其它位置同名模组目录（仅 plugins/patchers 下，且不能是当前专属目录）。
+                string[] dirs = null;
+                try { dirs = Directory.GetDirectories(root, "*", SearchOption.TopDirectoryOnly); } catch { dirs = null; }
+                if (dirs != null)
+                {
+                    for (int d = 0; d < dirs.Length; d++)
+                    {
+                        string dn = Path.GetFileName(dirs[d]);
+                        if (dn.Equals(stem, StringComparison.OrdinalIgnoreCase) || (guid.Length >= 3 && dn.Equals(guid, StringComparison.OrdinalIgnoreCase)))
+                            RemovePathSafe(dirs[d], protectedPaths, basePath, pending, failures, ref removed);
+                    }
+                }
+            }
+
+            // 游戏根目录散落的同名文件/文件夹（只做精确匹配，不动游戏本体）。
+            string gameRoot = GameRoot();
+            if (gameRoot.Length > 0 && Directory.Exists(gameRoot))
+            {
+                string[] exactFiles = new string[] { stem + ".dll", stem + ".dll.disabled", stem + ".pdb", stem + ".xml" };
+                for (int i = 0; i < exactFiles.Length; i++) RemovePathSafe(Path.Combine(gameRoot, exactFiles[i]), protectedPaths, basePath, pending, failures, ref removed);
+                if (stem.Length >= 3) RemovePathSafe(Path.Combine(gameRoot, stem), protectedPaths, basePath, pending, failures, ref removed);
+                if (guid.Length >= 3) RemovePathSafe(Path.Combine(gameRoot, guid), protectedPaths, basePath, pending, failures, ref removed);
+            }
+
+            _pendingEnabled.Remove(basePath);
+            _pendingDeleted.Add(basePath);
+            if (pending.Count > 0) AppendPendingDelete(pending);
+            if (removed == 0 && pending.Count == 0) msg = failures.Count > 0 ? B("删除失败", "Delete failed") : B("已删除", "Deleted");
+            else msg = pending.Count > 0 ? B("已删除，重启后清理残留", "Deleted; residuals cleaned after restart") : B("已删除", "Deleted");
+            Log.Info("模组删除：" + m.name + "（" + stem + "）→ " + msg);
+            return true;
         }
 
         // ---- 联机模组（Together / CasualtiesMP） ----

@@ -70,7 +70,11 @@ namespace UCCS2
                 Image ind = Ui.Img(rt, "Ind", 0xbfe6ff, 0f);
                 Ui.Place(ind.rectTransform, Ui.BC, Ui.BC, 0f, 0f, 80f, 2.5f);
                 float tw;
+                // 先按原始字号测宽，再启用自动缩字；否则 Best Fit 会把 preferredWidth 限制在初始 100 宽，英文长页签不会变宽。
+                bool fitWas = t.resizeTextForBestFit;
+                t.resizeTextForBestFit = false;
                 try { tw = t.preferredWidth; } catch { tw = labels[i].Length * fs; }
+                t.resizeTextForBestFit = fitWas;
                 float w = Mathf.Max(minW, tw + pad * 2f);
                 widths[i] = w;
 

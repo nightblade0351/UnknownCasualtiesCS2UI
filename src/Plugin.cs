@@ -14,7 +14,7 @@ namespace UCCS2
     public class Cs2UiPlugin : BaseUnityPlugin
     {
         public const string Guid = "com.everywhere.unknowncasualties.cs2ui";
-        public const string Version = "0.2.0";
+        public const string Version = "0.2.1";
 
         public static Cs2UiPlugin Instance;
         public static string PendingPageAfterReload;
@@ -38,6 +38,7 @@ namespace UCCS2
         internal static ConfigEntry<bool> EnableCstcuUi;
         private bool _uiModeLoaded;
         private bool _uiModeConfigExisted;
+        private string _lastLangName;
 
         /// <summary>记住上次直连 IP，退出/重建界面/重启后不被联机模组重置回旧值。</summary>
         internal static void RememberDirectIp(string v)
@@ -83,6 +84,7 @@ namespace UCCS2
         {
             Instance = this;
             Log.Init(Logger);
+            try { GameBridge.ProcessPendingDeletes(); } catch { }
             I18n.ResetCache();
             GameBridge.ResetHiddenState();
             GameBridge.ForceRescanTogether();
@@ -217,6 +219,24 @@ namespace UCCS2
             try
             {
                 if (!_uiModeLoaded) LoadUiModeOnce();
+                // 游戏内切换语言可能重载场景，也可能只改 Locale；两种都保证重建菜单并刷新语言缓存。
+                try
+                {
+                    string langNow = GameBridge.CurrentLanguageRef();
+                    if (_lastLangName == null) _lastLangName = langNow;
+                    else if (!string.Equals(_lastLangName, langNow, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _lastLangName = langNow;
+                        I18n.ResetCache();
+                        if (_canvasGo != null)
+                        {
+                            DestroyMenu();
+                            _lastPreId = 0;
+                            _handedOver = false;
+                        }
+                    }
+                }
+                catch { }
                 if (!_worldLoadGuardPatched && _harmony != null) TryPatchWorldLoadGuard(_harmony);
                 if (!_officialOverlayPatched && _harmony != null) TryPatchOfficialOverlayGuard(_harmony);
                 if (!_storeAutoRefreshed)
@@ -312,6 +332,7 @@ namespace UCCS2
 
         private void BuildMenu()
         {
+            I18n.ResetCache();
             GameBridge.HideOriginal();
             EnsureEventSystem();
 

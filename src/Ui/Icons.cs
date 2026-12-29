@@ -195,6 +195,14 @@ namespace UCCS2
                 case "check":
                     c.Line(0.22f, 0.50f, 0.42f, 0.28f, 0.12f).Line(0.42f, 0.28f, 0.80f, 0.72f, 0.12f);
                     break;
+                case "circle-minus":
+                    c.Ring(0.5f, 0.5f, 0.37f, 0.085f);
+                    c.Line(0.27f, 0.5f, 0.73f, 0.5f, 0.10f);
+                    break;
+                case "circle-check":
+                    c.Ring(0.5f, 0.5f, 0.37f, 0.085f);
+                    c.Line(0.27f, 0.5f, 0.43f, 0.32f, 0.10f).Line(0.43f, 0.32f, 0.74f, 0.68f, 0.10f);
+                    break;
                 case "close":
                     c.Line(0.24f, 0.24f, 0.76f, 0.76f, 0.11f).Line(0.76f, 0.24f, 0.24f, 0.76f, 0.11f);
                     break;

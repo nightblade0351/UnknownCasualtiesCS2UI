@@ -120,6 +120,26 @@ namespace UCCS2
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.supportRichText = true;
             t.raycastTarget = false;
+            // 按钮/可点击行内的文字自动缩字，避免英文切换后长标签溢出按钮。
+            bool buttonLabel = parent != null && (parent.GetComponent<Button>() != null || parent.GetComponent<HoverFx>() != null);
+            if (buttonLabel)
+            {
+                t.resizeTextForBestFit = true;
+                t.resizeTextMaxSize = size;
+                t.resizeTextMinSize = Mathf.Max(8, Mathf.RoundToInt(size * 0.62f));
+                t.verticalOverflow = VerticalWrapMode.Truncate;
+            }
+            return t;
+        }
+
+        /// <summary>单行文本自动缩字到指定最小字号，避免英文比中文长时压到相邻控件。</summary>
+        public static Text Fit(Text t, int minSize)
+        {
+            if (t == null) return t;
+            t.resizeTextForBestFit = true;
+            t.resizeTextMaxSize = t.fontSize;
+            t.resizeTextMinSize = Mathf.Max(8, minSize);
+            t.verticalOverflow = VerticalWrapMode.Truncate;
             return t;
         }
 

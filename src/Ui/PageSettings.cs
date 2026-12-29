@@ -279,6 +279,7 @@ namespace UCCS2
             Ui.Place(line.rectTransform, Ui.BC, Ui.BC, 0f, 0f, 1020f, 1f);
             Text lab = Ui.Txt(row, "Label", label, 20, Theme.Text, TextAnchor.MiddleLeft);
             Ui.Place(lab.rectTransform, Ui.ML, Ui.ML, 16f, 0f, 520f, 30f);
+            Ui.Fit(lab, 12);
             y += h;
             return row;
         }

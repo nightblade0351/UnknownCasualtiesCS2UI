@@ -219,7 +219,7 @@ namespace UCCS2
             AddText(content, I18n.IsZh ? "音乐盒模组设置" : "Music Box settings", 22, Theme.Text, 0f, y, 900f, 32f, true);
             y += 46f;
             AddText(content, I18n.IsZh
-                ? "音乐盒与各场景音量已合并到“设置 → 音频”；曲目选择在“音乐盒装备”页。"
+                ? "音乐盒与各场景音量已合并到“设置 → 音频”；曲目选择在“音乐盒”页。"
                 : "Music Box and scene volumes are merged into Settings → Audio; pick kits on the Music Box page.",
                 15, Theme.TextDim, 0f, y, 1500f, 60f, false, TextAnchor.UpperLeft);
             y += 76f;

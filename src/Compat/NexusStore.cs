@@ -60,6 +60,8 @@ namespace UCCS2
     /// BepInEx/config/CSTCU_store/downloads/ 后使用“本地安装”。</summary>
     public static class NexusStore
     {
+        private static string B(string zh, string en) { return I18n.IsZh ? zh : en; }
+
         public const string DefaultApiBase = "https://api.nexusmods.com/v1";
         public const string DefaultGameDomain = "scavprototype";
 
@@ -491,9 +493,9 @@ namespace UCCS2
 
         private static string FriendlyHttpError(int status, string body)
         {
-            if (status == 401) return "Nexus API Key 缺失或无效（401）。在商城「API 设置」里填写（https://www.nexusmods.com/users/myaccount?tab=api）。";
-            if (status == 403) return "Nexus 拒绝访问（403）：免费账号可能无法通过 API 获取直链；可用浏览器下载 zip，或本地安装。";
-            if (status == 429) return "Nexus API 请求过于频繁（429），稍后再试。";
+            if (status == 401) return B("Nexus API Key 缺失或无效（401）。在商城「API 设置」里填写（https://www.nexusmods.com/users/myaccount?tab=api）。", "Nexus API Key missing or invalid (401). Enter it in Store → API Settings (https://www.nexusmods.com/users/myaccount?tab=api).");
+            if (status == 403) return B("Nexus 拒绝访问（403）。", "Nexus access denied (403).");
+            if (status == 429) return B("Nexus API 请求过于频繁（429），稍后再试。", "Nexus API rate limited (429); try again later.");
             string detail = "";
             try
             {
@@ -504,7 +506,7 @@ namespace UCCS2
             catch { }
             if (detail.Length == 0) detail = (body ?? "").Trim();
             if (detail.Length > 180) detail = detail.Substring(0, 180);
-            return "Nexus API 请求失败（" + status + "）" + (detail.Length > 0 ? "：" + detail : "");
+            return B("Nexus API 请求失败（", "Nexus API request failed (") + status + ")" + (detail.Length > 0 ? (I18n.IsZh ? "：" : ": ") + detail : "");
         }
 
         private static string HttpGet(string pathOrUrl, bool api)
@@ -513,12 +515,12 @@ namespace UCCS2
             string url = pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? pathOrUrl : (ApiBase + pathOrUrl);
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "GET";
-            req.UserAgent = "CSTCU/0.2.0";
+            req.UserAgent = "CSTCU/0.2.1";
             req.Accept = "application/json";
             req.Timeout = 25000;
             req.ReadWriteTimeout = 25000;
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.0"; } catch { }
+            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.1"; } catch { }
             if (api)
             {
                 string key = ApiKey;
@@ -540,7 +542,7 @@ namespace UCCS2
                     try { using (Stream s = resp.GetResponseStream()) using (StreamReader r = new StreamReader(s, Encoding.UTF8)) body = r.ReadToEnd(); } catch { }
                     throw new ApiException((int)resp.StatusCode, FriendlyHttpError((int)resp.StatusCode, body));
                 }
-                throw new ApiException(0, "网络请求失败：" + we.Message);
+                throw new ApiException(0, B("网络请求失败：", "Network request failed: ") + we.Message);
             }
         }
 
@@ -583,7 +585,7 @@ namespace UCCS2
 
         public static List<NexusModInfo> FetchList(string kind)
         {
-            if (!CanUseApi) throw new ApiException(401, "尚未设置 Nexus API Key。");
+            if (!CanUseApi) throw new ApiException(401, B("尚未设置 Nexus API Key。", "Nexus API Key is not set."));
             string ep = kind == "latest" ? "latest_added" : "trending";
             string json = HttpGet("/games/" + Uri.EscapeDataString(GameDomain) + "/mods/" + ep + ".json", true);
             JArray arr = JArray.Parse(json);
@@ -603,10 +605,10 @@ namespace UCCS2
         /// 自定义 API 基址（本地 mock）与 v1 回退：只返回一页，避免重复追加。</summary>
         public static StoreListPage FetchListPage(string kind, int offset, int count, string search = null)
         {
-            if (!CanUseApi) throw new ApiException(401, "尚未设置 Nexus API Key。");
+            if (!CanUseApi) throw new ApiException(401, B("尚未设置 Nexus API Key。", "Nexus API Key is not set."));
             if (IsCustomApiBase)
             {
-                if (search != null) throw new ApiException(0, "当前自定义接口不支持搜索 / Search requires Nexus v2");
+                if (search != null) throw new ApiException(0, B("当前自定义接口不支持搜索 / Search requires Nexus v2", "Search requires Nexus v2"));
                 StoreListPage demo = new StoreListPage();
                 List<NexusModInfo> l = FetchList(kind);
                 demo.mods.AddRange(l); demo.total = l.Count; demo.offset = offset + l.Count; demo.hasMore = false;
@@ -621,10 +623,10 @@ namespace UCCS2
                 string json = HttpPostJson("https://api.nexusmods.com/v2/graphql", JsonConvert.SerializeObject(new { query = q }), true);
                 JObject root = JObject.Parse(json);
                 JArray errs = root["errors"] as JArray;
-                if (errs != null && errs.Count > 0) throw new ApiException(0, "Nexus 列表查询失败：" + ToStr(errs[0]["message"]));
+                if (errs != null && errs.Count > 0) throw new ApiException(0, B("Nexus 列表查询失败：", "Nexus list query failed: ") + ToStr(errs[0]["message"]));
                 JObject data = root["data"] as JObject;
                 JObject modsObj = data != null ? data["mods"] as JObject : null;
-                if (modsObj == null) throw new ApiException(0, "Nexus 列表无数据。");
+                if (modsObj == null) throw new ApiException(0, B("Nexus 列表无数据。", "Nexus returned no list data."));
                 JArray nodes = modsObj["nodes"] as JArray;
                 StoreListPage page = new StoreListPage();
                 int raw = 0;
@@ -689,13 +691,13 @@ namespace UCCS2
             InitTls();
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "POST";
-            req.UserAgent = "CSTCU/0.2.0";
+            req.UserAgent = "CSTCU/0.2.1";
             req.Accept = "application/json";
             req.ContentType = "application/json";
             req.Timeout = 25000;
             req.ReadWriteTimeout = 25000;
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.0"; } catch { }
+            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.1"; } catch { }
             if (api)
             {
                 string key = ApiKey;
@@ -720,14 +722,14 @@ namespace UCCS2
                     try { using (Stream s = resp.GetResponseStream()) using (StreamReader r = new StreamReader(s, Encoding.UTF8)) errBody = r.ReadToEnd(); } catch { }
                     throw new ApiException((int)resp.StatusCode, FriendlyHttpError((int)resp.StatusCode, errBody));
                 }
-                throw new ApiException(0, "网络请求失败：" + we.Message);
+                throw new ApiException(0, B("网络请求失败：", "Network request failed: ") + we.Message);
             }
         }
 
         public static NexusModInfo FetchDetail(int modId, out List<NexusFileInfo> files)
         {
             files = new List<NexusFileInfo>();
-            if (!CanUseApi) throw new ApiException(401, "尚未设置 Nexus API Key。");
+            if (!CanUseApi) throw new ApiException(401, B("尚未设置 Nexus API Key。", "Nexus API Key is not set."));
             string json = HttpGet("/games/" + Uri.EscapeDataString(GameDomain) + "/mods/" + modId + ".json", true);
             JObject o = JObject.Parse(json);
             NexusModInfo m = MapMod(o);
@@ -780,7 +782,7 @@ namespace UCCS2
                 string u = ToStr(o["URI"]);
                 if (u.Length > 0) return u;
             }
-            throw new ApiException(0, "Nexus 未返回下载直链（可能需在网页确认下载，或账号权限不足）。");
+            throw new ApiException(0, B("Nexus 未返回下载直链（可能需在网页确认下载，或账号权限不足）。", "Nexus did not return a direct download link (confirm on the website or check account permissions)."));
         }
 
         // ------------------------------------------------------------------ install helpers
@@ -826,14 +828,14 @@ namespace UCCS2
             layoutNote = "";
             List<string> relFiles = new List<string>();
             string ext = (Path.GetExtension(archivePath) ?? "").ToLowerInvariant();
-            if (ext != ".zip") throw new Exception("当前仅支持 .zip 自动安装；" + ext + " 需用 7-Zip 手动解压到游戏目录，或本地安装（zip）。");
+            if (ext != ".zip") throw new Exception(B("当前仅支持 .zip 自动安装；", "Automatic install supports .zip only; ") + ext + B(" 需用 7-Zip 手动解压到游戏目录，或本地安装（zip）。", " must be extracted manually with 7-Zip or installed locally as a zip."));
             string stage = Path.Combine(StagingDir, SafeName(mod.name) + "_" + DateTime.Now.Ticks);
             try
             {
                 Directory.CreateDirectory(stage);
                 ZipFile.ExtractToDirectory(archivePath, stage);
             }
-            catch (Exception e) { throw new Exception("解压失败：" + e.Message); }
+            catch (Exception e) { throw new Exception(B("解压失败：", "Extraction failed: ") + e.Message); }
             try
             {
                 string root = FindBepInExRoot(stage);
@@ -845,12 +847,12 @@ namespace UCCS2
                     if (Directory.Exists(bep))
                     {
                         CopyDir(bep, Path.Combine(game, "BepInEx"), game, relFiles);
-                        layoutNote = "按 BepInEx 目录结构安装";
+                        layoutNote = B("按 BepInEx 目录结构安装", "Installed using BepInEx layout");
                     }
                     else
                     {
                         CopyDir(Path.Combine(root, "plugins"), plugins, game, relFiles);
-                        layoutNote = "按 plugins 目录安装";
+                        layoutNote = B("按 plugins 目录安装", "Installed using plugins layout");
                     }
                 }
                 else
@@ -858,9 +860,9 @@ namespace UCCS2
                     // 无标准结构：放进 BepInEx/plugins/<模组名>/，保留内部结构
                     string target = Path.Combine(plugins, SafeName(mod.name));
                     CopyDir(stage, target, game, relFiles);
-                    layoutNote = "安装到 BepInEx/plugins/" + SafeName(mod.name) + "/";
+                    layoutNote = B("安装到 BepInEx/plugins/", "Installed to BepInEx/plugins/") + SafeName(mod.name) + "/";
                 }
-                if (relFiles.Count == 0) throw new Exception("压缩包内没有可安装的文件。");
+                if (relFiles.Count == 0) throw new Exception(B("压缩包内没有可安装的文件。", "No installable files in the archive."));
             }
             finally
             {
@@ -998,7 +1000,7 @@ namespace UCCS2
                 InitTls();
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(job.url);
                 req.Method = "GET";
-                req.UserAgent = "CSTCU/0.2.0";
+                req.UserAgent = "CSTCU/0.2.1";
                 req.Timeout = 60000;
                 req.ReadWriteTimeout = 60000;
                 req.AllowAutoRedirect = true;
@@ -1009,7 +1011,7 @@ namespace UCCS2
                 using (FileStream fs = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
                 {
                     if (ranged && resp.StatusCode != HttpStatusCode.PartialContent && c.start > 0)
-                        throw new Exception("服务器未按 Range 返回分块（HTTP " + (int)resp.StatusCode + "）");
+                        throw new Exception(B("服务器未按 Range 返回分块（HTTP ", "Server did not return a chunk for Range (HTTP ") + (int)resp.StatusCode + ")");
                     byte[] buf = new byte[65536];
                     int n;
                     while ((n = s.Read(buf, 0, buf.Length)) > 0) { fs.Write(buf, 0, n); lock (Gate) { job.downloaded += n; } }
@@ -1018,7 +1020,7 @@ namespace UCCS2
             }
             catch (Exception e)
             {
-                lock (Gate) { job.failed = true; job.error = e.Message; job.stage = "下载"; }
+                lock (Gate) { job.failed = true; job.error = e.Message; job.stage = B("下载", "Download"); }
                 Log.Warn("商城下载分块失败：" + job.mod.name + " " + e.Message);
             }
             bool finalize = false;
@@ -1043,7 +1045,7 @@ namespace UCCS2
         {
             try
             {
-                lock (Gate) { job.stage = "合并文件"; }
+                lock (Gate) { job.stage = B("合并文件", "Merging"); }
                 EnsureDirs();
                 string safeFile = SafeName(string.IsNullOrEmpty(job.file.fileName) ? job.mod.name : job.file.fileName);
                 if (!safeFile.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) safeFile += ".zip";
@@ -1053,7 +1055,7 @@ namespace UCCS2
                     for (int i = 0; i < job.chunks.Count; i++)
                     {
                         string part = job.chunks[i].partPath;
-                        if (string.IsNullOrEmpty(part) || !File.Exists(part)) throw new Exception("分块文件缺失：" + i);
+                        if (string.IsNullOrEmpty(part) || !File.Exists(part)) throw new Exception(B("分块文件缺失：", "Missing chunk file: ") + i);
                         using (FileStream fs = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.Read))
                         {
                             byte[] buf = new byte[131072];
@@ -1066,15 +1068,15 @@ namespace UCCS2
                 {
                     try { if (!string.IsNullOrEmpty(job.chunks[i].partPath)) File.Delete(job.chunks[i].partPath); } catch { }
                 }
-                lock (Gate) { job.stage = "安装中"; job.archivePath = archive; }
+                lock (Gate) { job.stage = B("安装中", "Installing"); job.archivePath = archive; }
                 string note;
                 RecordInstalled(job.mod, job.file, archive, out note);
-                lock (Gate) { job.done = true; job.stage = "重启后生效"; }
+                lock (Gate) { job.done = true; job.stage = B("重启后生效", "Restart to apply"); }
                 Log.Info("商城：下载并安装完成 " + job.mod.name + " v" + job.mod.version);
             }
             catch (Exception e)
             {
-                lock (Gate) { job.failed = true; job.error = e.Message; job.stage = "安装"; }
+                lock (Gate) { job.failed = true; job.error = e.Message; job.stage = B("安装", "Install"); }
                 Log.Warn("商城安装失败：" + job.mod.name + "：" + e.Message);
             }
         }
@@ -1099,7 +1101,7 @@ namespace UCCS2
                 }
                 job.id = _nextJobId++;
                 job.mod = mod; job.file = file;
-                job.stage = "解析下载链接";
+                job.stage = B("解析下载链接", "Resolving download link");
                 job.created = DateTime.Now;
                 Jobs.Add(job);
                 if (Jobs.Count > 8) Jobs.RemoveAll(delegate(Job x) { return x == null || x.done || x.failed; });
@@ -1132,14 +1134,14 @@ namespace UCCS2
                     lock (Gate)
                     {
                         if (job.failed) return;
-                        job.url = url; job.total = total; job.chunks = chunks; job.ready = true; job.stage = "下载中";
+                        job.url = url; job.total = total; job.chunks = chunks; job.ready = true; job.stage = B("下载中", "Downloading");
                         Monitor.PulseAll(Gate);
                     }
                     Log.Info("商城：开始下载 " + mod.name + " v" + mod.version + "（" + (total > 0 ? (total / 1024 / 1024 + " MB") : "未知大小") + "，分块 " + chunks.Count + "，4 线程共享领取）");
                 }
                 catch (Exception e)
                 {
-                    lock (Gate) { job.failed = true; job.error = e.Message; job.stage = "获取下载链接"; }
+                    lock (Gate) { job.failed = true; job.error = e.Message; job.stage = B("获取下载链接", "Getting download link"); }
                     Log.Warn("商城获取下载链接失败：" + mod.name + "：" + e.Message);
                 }
             });
@@ -1153,7 +1155,7 @@ namespace UCCS2
             {
                 InitTls();
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "HEAD"; req.UserAgent = "CSTCU/0.2.0"; req.Timeout = 20000; req.AllowAutoRedirect = true;
+                req.Method = "HEAD"; req.UserAgent = "CSTCU/0.2.1"; req.Timeout = 20000; req.AllowAutoRedirect = true;
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) return resp.ContentLength > 0 ? resp.ContentLength : 0;
             }
             catch { return 0; }
@@ -1163,7 +1165,7 @@ namespace UCCS2
         public static bool EnqueueLocalInstall(NexusModInfo mod, NexusFileInfo file, out string message)
         {
             message = "";
-            if (mod == null) { message = "缺少模组信息。"; return false; }
+            if (mod == null) { message = B("缺少模组信息。", "Mod info is missing."); return false; }
             EnsureDirs(); EnsureWorkers();
             string archive = null;
             try
@@ -1181,7 +1183,7 @@ namespace UCCS2
             catch { }
             if (archive == null)
             {
-                message = "未在 " + DownloadsDir + " 找到对应 zip；把浏览器下载的 zip 放到这里，再点本地安装。";
+                message = B("未在 " + DownloadsDir + " 找到对应 zip；把浏览器下载的 zip 放到这里，再点本地安装。", "No matching zip found in " + DownloadsDir + "; put the browser-downloaded zip there, then click Local install.");
                 return false;
             }
             NexusFileInfo f = file ?? new NexusFileInfo();
@@ -1190,7 +1192,7 @@ namespace UCCS2
             Job job = new Job();
             lock (Gate)
             {
-                job.id = _nextJobId++; job.mod = mod; job.file = f; job.stage = "安装中"; job.ready = true; job.local = true; job.archivePath = archive; job.created = DateTime.Now;
+                job.id = _nextJobId++; job.mod = mod; job.file = f; job.stage = B("安装中", "Installing"); job.ready = true; job.local = true; job.archivePath = archive; job.created = DateTime.Now;
                 Jobs.Add(job);
                 Monitor.PulseAll(Gate);
             }
@@ -1201,16 +1203,16 @@ namespace UCCS2
                 {
                     string note;
                     RecordInstalled(mod, f, arc, out note);
-                    lock (Gate) { job.done = true; job.stage = "重启后生效"; }
+                    lock (Gate) { job.done = true; job.stage = B("重启后生效", "Restart to apply"); }
                 }
                 catch (Exception e)
                 {
-                    lock (Gate) { job.failed = true; job.error = e.Message; job.stage = "安装"; }
+                    lock (Gate) { job.failed = true; job.error = e.Message; job.stage = B("安装", "Install"); }
                     Log.Warn("商城本地安装失败：" + e.Message);
                 }
             });
             t.IsBackground = true; t.Name = "CSTCU-StoreLocalInstall"; t.Start();
-            message = "开始本地安装：" + Path.GetFileName(archive);
+            message = B("开始本地安装：", "Starting local install: ") + Path.GetFileName(archive);
             return true;
         }
 

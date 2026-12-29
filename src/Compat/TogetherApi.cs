@@ -197,6 +197,7 @@ namespace UCCS2
 
         // ------------------------------------------------------------------ 网络/直连
         public static bool NetRunning { get { return Bool(Static("Together.Net", "IsRunning")); } }
+        public static float UiScale { get { try { object v = Static("Together.UIBullshit", "uiScale"); return v is float ? (float)v : 1f; } catch { return 1f; } } }
         public static bool NetServer { get { return Bool(Static("Together.Net", "IsServer")); } }
         public static bool NetClient { get { return Bool(Static("Together.Net", "IsClient")); } }
         public static bool NetConnecting { get { return Bool(Static("Together.Net", "IsConnecting")); } }
@@ -214,6 +215,59 @@ namespace UCCS2
         public static bool OfficialWait
         {
             get { try { return !Coop && Bool(Static("Together.CharacterSelectWait", "Waiting")); } catch { return false; } }
+        }
+
+        /// <summary>打开对应版本 Together 的图形皮肤界面（叠加在当前界面上）。</summary>
+        public static bool OpenSkinUi()
+        {
+            try
+            {
+                if (Asm == null) { Log.Warn("皮肤界面：Together 未加载"); return false; }
+                if (Coop)
+                {
+                    Type ui = T("SkinMenuUI");
+                    if (ui == null) { Log.Warn("皮肤界面：未找到 SkinMenuUI"); return false; }
+                    MethodInfo ensure = ui.GetMethod("EnsureCanvas", AllStatic, null, Type.EmptyTypes, null);
+                    if (ensure != null) { try { ensure.Invoke(null, null); } catch (Exception e) { Log.Warn("皮肤界面：EnsureCanvas " + e.Message); } }
+                    // 优先打开皮肤槽选择弹窗（本地默认 + 1~9 槽位卡片）；不行再退到皮肤目录。
+                    MethodInfo popup = ui.GetMethod("OpenPopup", AllStatic, null, Type.EmptyTypes, null);
+                    if (popup != null) { try { popup.Invoke(null, null); } catch (Exception e) { Log.Warn("皮肤界面：OpenPopup " + e.Message); } }
+                    if (SkinUiOpen()) { Log.Info("皮肤界面：已打开皮肤槽弹窗"); return true; }
+                    MethodInfo catalog = ui.GetMethod("OpenCatalogFromMenu", AllStatic, null, Type.EmptyTypes, null);
+                    if (catalog != null) { try { catalog.Invoke(null, null); } catch (Exception e) { Log.Warn("皮肤界面：OpenCatalogFromMenu " + e.Message); } }
+                    if (SkinUiOpen()) { Log.Info("皮肤界面：已打开皮肤目录"); return true; }
+                    Log.Warn("皮肤界面：调用后仍未检测到界面打开");
+                    return false;
+                }
+                Type cb = T("Together.SkinCatalogBrowser");
+                if (cb == null) cb = T("SkinCatalogBrowser");
+                MethodInfo open = cb != null ? cb.GetMethod("Open", AllStatic, null, Type.EmptyTypes, null) : null;
+                if (open != null)
+                {
+                    open.Invoke(null, null);
+                    if (SkinUiOpen()) { Log.Info("皮肤界面：已打开皮肤目录"); return true; }
+                }
+                Log.Warn("皮肤界面：官方版皮肤目录未打开");
+            }
+            catch (Exception e) { Log.Warn("打开皮肤界面失败：" + e.Message); }
+            return false;
+        }
+
+        private static bool SkinUiOpen()
+        {
+            try
+            {
+                foreach (string tn in new string[] { "SkinMenuUI", "SkinCatalogBrowser", "Together.SkinCatalogBrowser" })
+                {
+                    Type t = T(tn);
+                    if (t == null) continue;
+                    object v = MemberOf(t, "IsPopupOpen"); if (v is bool && (bool)v) return true;
+                    v = MemberOf(t, "IsFolderBrowserOpen"); if (v is bool && (bool)v) return true;
+                    v = MemberOf(t, "IsOpen"); if (v is bool && (bool)v) return true;
+                }
+            }
+            catch { }
+            return false;
         }
 
         /// <summary>官方版：打开官方自己的 MP Gamemodes 菜单（Imposter / Prop Hunt / PvP 等，主机可用）。</summary>
@@ -386,8 +440,8 @@ namespace UCCS2
         }
         public static string NetStateLabel()
         {
-            if (NetRunning) return NetServer ? (Dedicated ? "专用服务器" : "主机") : (NetConnecting ? "连接中…" : "客户端");
-            return "离线";
+            if (NetRunning) return NetServer ? (Dedicated ? (I18n.IsZh ? "专用服务器" : "Dedicated server") : (I18n.IsZh ? "主机" : "Host")) : (NetConnecting ? (I18n.IsZh ? "连接中…" : "Connecting...") : (I18n.IsZh ? "客户端" : "Client"));
+            return I18n.IsZh ? "离线" : "Offline";
         }
         public static List<MpPlayer> GetPlayers()
         {
@@ -688,7 +742,7 @@ namespace UCCS2
             {
                 if (!NetRunning || !NetServer || Dedicated)
                 {
-                    reason = "仅主机可在房间内切换。";
+                    reason = I18n.IsZh ? "仅主机可在房间内切换。" : "Only the host can switch inside a room.";
                     return false;
                 }
                 List<MpPlayer> ps = GetPlayers();
@@ -700,7 +754,7 @@ namespace UCCS2
                     if (p == null) continue;
                     if (p.pending)
                     {
-                        reason = "有玩家正在选角，待其完成后再切换。";
+                        reason = I18n.IsZh ? "有玩家正在选角，待其完成后再切换。" : "A player is choosing a character; try again when they finish.";
                         return false;
                     }
                     if (p.host)
@@ -716,24 +770,24 @@ namespace UCCS2
                 }
                 if (!hasHost || !hostChosen)
                 {
-                    reason = "房主尚未选角，需先选角。";
+                    reason = I18n.IsZh ? "房主尚未选角，需先选角。" : "The host has not chosen a character yet.";
                     return false;
                 }
                 if (notChosen != null)
                 {
-                    reason = "玩家 " + notChosen + " 尚未选角。";
+                    reason = I18n.IsZh ? "玩家 " + notChosen + " 尚未选角。" : notChosen + " has not chosen a character yet.";
                     return false;
                 }
                 if (notReady != null)
                 {
-                    reason = "玩家 " + notReady + " 尚未准备。";
+                    reason = I18n.IsZh ? "玩家 " + notReady + " 尚未准备。" : notReady + " is not ready yet.";
                     return false;
                 }
                 return true;
             }
             catch (Exception e)
             {
-                reason = "读取房间准备状态失败：" + e.Message;
+                reason = (I18n.IsZh ? "读取房间准备状态失败：" : "Failed to read room readiness: ") + e.Message;
                 return false;
             }
         }
@@ -900,7 +954,7 @@ namespace UCCS2
                 }
             }
             MpRuleCategory other = new MpRuleCategory();
-            other.id = "other"; other.title = L("rule_cat_other", "其他");
+            other.id = "other"; other.title = L("rule_cat_other", I18n.IsZh ? "其他" : "Other");
             for (int i = 0; i < all.Length; i++) if (!placed.Contains(all[i].Name)) other.fields.Add(MakeRule(all[i]));
             if (other.fields.Count > 0) cats.Add(other);
             return cats;
@@ -1156,7 +1210,7 @@ namespace UCCS2
         {
             object v = CallStatic("Together.UpdateChecker", "StateText");
             string s = v as string;
-            return string.IsNullOrEmpty(s) ? "检查更新" : s;
+            return string.IsNullOrEmpty(s) ? (I18n.IsZh ? "检查更新" : "Check for updates") : s;
         }
         public static bool UpdateClickable { get { return Bool(Static("Together.UpdateChecker", "Clickable")); } }
         public static string UpdateStateName()
@@ -1245,7 +1299,7 @@ namespace UCCS2
         }
         public static string[] SleepLabels()
         {
-            return new string[] { L("mmct_sleep_host", "由房主决定"), L("mmct_sleep_enabled", "启用"), L("mmct_sleep_disabled", "禁用") };
+            return new string[] { L("mmct_sleep_host", I18n.IsZh ? "由房主决定" : "Host decision"), L("mmct_sleep_enabled", I18n.IsZh ? "启用" : "Enabled"), L("mmct_sleep_disabled", I18n.IsZh ? "禁用" : "Disabled") };
         }
         public static int GetProfileActionCount()
         {

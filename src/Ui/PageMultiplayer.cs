@@ -332,6 +332,7 @@ namespace UCCS2
             rt.anchorMin = TL; rt.anchorMax = TL; rt.pivot = TL;
             rt.anchoredPosition = new Vector2(x, -yTop); rt.sizeDelta = new Vector2(w, h);
             if (wrap) { t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; }
+            else Ui.Fit(t, Mathf.RoundToInt(size * 0.62f));
             return t;
         }
         private Text HTxtR(Transform p, string name, string s, int size, int rgb, TextAnchor align, float right, float yTop, float w, float h, bool bold = false, bool wrap = false)
@@ -341,6 +342,7 @@ namespace UCCS2
             rt.anchorMin = TR; rt.anchorMax = TR; rt.pivot = TR;
             rt.anchoredPosition = new Vector2(-right, -yTop); rt.sizeDelta = new Vector2(w, h);
             if (wrap) { t.horizontalOverflow = HorizontalWrapMode.Wrap; t.verticalOverflow = VerticalWrapMode.Overflow; }
+            else Ui.Fit(t, Mathf.RoundToInt(size * 0.62f));
             return t;
         }
         private RectTransform HPanel(Transform p, string name, float x, float yTop, float w, float h, int rgb, float a, int radius = 4)
@@ -649,11 +651,11 @@ namespace UCCS2
                     : (p.local ? Theme.C(ColAccent) : Theme.C(ColText));
                 HTxt(row, "Name", p.name, 19, p.local ? ColAccent : ColText, TextAnchor.MiddleLeft, 18f, 8f, 600f, 26f, p.local).color = ncol;
                 // 房间成员管理：信任（所有人可点，本地信任名单）；踢出/封禁（主机/管理员，官方与修饰版共用控制台命令）。
-                if (!p.local && p.playerId > 0)
+                if (!p.local)
                 {
                     float right = 16f;
                     MpPlayer target = p;
-                    if (TogetherApi.CanManagePlayers)
+                    if (TogetherApi.CanManagePlayers && p.playerId > 0)
                     {
                         string bk = "ban:" + p.playerId;
                         bool bArmed = IsArmed(bk);
@@ -854,8 +856,7 @@ namespace UCCS2
             HTxt(panel, "LStatus", L("mmct_last_status_msg", "上一条状态消息："), 15, ColDim, TextAnchor.MiddleLeft, pad, by + 70f, w - pad * 2f, 24f);
             _statusValue = HTxt(panel, "StatusValue", TogetherApi.StatusMessage, 15, 0xd6e2ee, TextAnchor.UpperLeft, pad, by + 96f, w - pad * 2f, h - (by + 96f) - 134f, false, true);
             // 说明两个按钮与“中止连接”的含义；并提醒直连是 UDP（FRP 必须 UDP 转发，TCP 隧道连不上）与主机/FRP 端口分工。
-            HTxt(panel, "ConnHelp", Z("启动主机=建房间；连接=用上方 IP 加入；中止连接=取消。\n直连为 UDP：FRP 必须 UDP 转发（TCP 无效）；主机/FRP 本地端口填 7790，公网地址只给客机，同局域网填主机局域网 IP。", "Host = create a room; Connect = join with the IP above; Abort = cancel.\nDirect connect is UDP: FRP must forward UDP (TCP won't work); host/FRP local port = 7790; public address goes to clients only; same LAN uses the host's LAN IP."),
-                12, 0x7f95aa, TextAnchor.UpperLeft, pad, h - 124f, w - pad * 2f, 88f, false, true);
+
 
             GameBridge.TogetherInfo tg = GameBridge.Together();
             string foot = Z("联机模组：", "Multiplayer mod: ") + (tg != null ? (tg.coopEdition ? Z("修饰版", "Co-op") : Z("官方版", "Official")) + " v" + tg.version : "?");
@@ -1228,6 +1229,7 @@ namespace UCCS2
 
             List<MpTrustEntry> trusted = TogetherApi.GetTrusted();
             HTxt(content, "TrustTitle", L("mmct_trusted_players", "信任的玩家") + "  (" + trusted.Count + ")", 20, ColText, TextAnchor.MiddleLeft, 8f, y, 600f, 32f, true);
+            HBtn(content, "GoPlayersTrust", Z("信任 / 封禁玩家", "Trust / Ban players"), w - 250f, y - 2f, 230f, 32f, 0x2d6b96, 0x3987bc, 0x225474, 0xffffff, delegate { _setSub = 0; _connSub = 0; _notice = false; Rebuild(); }, 15);
             y += 40f;
             if (trusted.Count == 0)
             {
@@ -1251,6 +1253,7 @@ namespace UCCS2
 
             List<MpBanEntry> bans = TogetherApi.GetBans();
             HTxt(content, "BanTitle", L("mmct_profile_banned", "已封禁的玩家") + "  (" + bans.Count + ")", 20, ColText, TextAnchor.MiddleLeft, 8f, y, 600f, 32f, true);
+            HBtn(content, "GoPlayersBan", Z("管理玩家", "Manage players"), w - 250f, y - 2f, 230f, 32f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate { _setSub = 0; _connSub = 0; _notice = false; Rebuild(); }, 15);
             y += 40f;
             if (bans.Count == 0)
             {
@@ -1293,6 +1296,12 @@ namespace UCCS2
                 return;
             }
             bool hasReloadBtn = gk == "mmst_gui";
+            bool skinGroup = false;
+            for (int si = 0; si < g.fields.Count; si++)
+            {
+                MpSettingField sf0 = g.fields[si];
+                if (sf0 != null && sf0.field != null && sf0.field.DeclaringType != null && sf0.field.DeclaringType.Name == "SkinSettings") { skinGroup = true; break; }
+            }
             float viewTop = top + 52f;
             float bottom = hasReloadBtn || gk == "mmst_chat" ? 96f : 74f;
             float vh = H - viewTop - bottom;
@@ -1307,6 +1316,7 @@ namespace UCCS2
             for (int i = 0; i < g.fields.Count; i++)
             {
                 MpSettingField sf = g.fields[i];
+                if (skinGroup && sf.kind == 2 && sf.field != null && sf.field.DeclaringType != null && sf.field.DeclaringType.Name == "SkinSettings") continue;
                 float rh = string.IsNullOrEmpty(sf.desc) ? 50f : 62f;
                 Image ln;
                 RectTransform row = Row(content, y, rh, out ln);
@@ -1314,6 +1324,15 @@ namespace UCCS2
                 if (!string.IsNullOrEmpty(sf.desc)) HTxt(row, "D", sf.desc, 13, 0x8299ae, TextAnchor.MiddleLeft, 24f, 34f, 900f, 22f);
                 BuildSettingControl(row, sf);
                 y += rh;
+            }
+            if (skinGroup)
+            {
+                y += 8f;
+                HBtn(content, "OpenSkinUi", Z("打开皮肤槽", "Open skin slots"), 24f, y, 260f, 44f, 0x2d6b96, 0x3987bc, 0x225474, 0xffffff, delegate
+                {
+                    if (!TogetherApi.OpenSkinUi()) SetToast(Z("皮肤界面未打开", "Skin UI unavailable"));
+                }, 18);
+                y += 58f;
             }
             content.sizeDelta = new Vector2(0f, y + 8f);
             FinishScroll(sc, vh, y + 12f);
@@ -1343,9 +1362,6 @@ namespace UCCS2
                     PageSettings.PendingTab = 3;
                     M.ShowPage(MenuRoot.PageSettings);
                 }, 17);
-                HTxt(_body, isChat ? "ChatKeyHint" : "VoiceKeyHint",
-                    Z("点击到 设置 → 键盘/鼠标 顶部修改", "Click to edit under Settings → Keyboard/Mouse (top)"),
-                    13, ColDim, TextAnchor.MiddleLeft, 634f, H - 44f, 560f, 24f);
                 if (isChat) BuildChatPreview();
             }
         }
@@ -1532,10 +1548,13 @@ namespace UCCS2
 
             // 与 Together.Chat.ChatWindow() 同一套公式：宽度∝缩放×尺寸X，历史区高度∝缩放×尺寸Y，
             // 位置按屏幕剩余空间的 posX/posY 比例放置。
-            float fs = Mathf.Max(11f, 17f * scale);
-            float inputH = Mathf.Max(fs * 1.6f, 42f * scale);
-            float w = Mathf.Min(screen.x, Mathf.Max(fs * 12f, 500f * scale * sizeX));
-            float histBase = Mathf.Max(fs * 4f, 250f * scale * sizeY);
+            // 实际 Chat HUD 用屏幕像素 + UIBullshit.uiScale；预览在 Canvas 设计单位，需按比例换算，否则会小一号。
+            float canvasScale = Mathf.Max(0.0001f, Root.lossyScale.x);
+            float uiRatio = Mathf.Clamp(TogetherApi.UiScale / canvasScale, 0.5f, 3f);
+            float fs = Mathf.Max(11f, 17f * uiRatio * scale);
+            float inputH = Mathf.Max(fs * 1.5f, 40f * uiRatio * scale);
+            float w = Mathf.Min(screen.x, Mathf.Max(fs * 12f, 500f * uiRatio * scale * sizeX));
+            float histBase = Mathf.Max(fs * 4f, 250f * uiRatio * scale * sizeY);
             float h = Mathf.Min(screen.y, histBase + inputH);
             float histAreaH = Mathf.Max(1f, h - inputH);
             float x = (screen.x - w) * posX;
@@ -1551,7 +1570,7 @@ namespace UCCS2
             float sfs = Mathf.Max(11f, fs * 0.82f);
             float speechH = Mathf.Max(sfs * 1.8f + 8f, 36f * scale);
 
-            bool showBadge = w > 150f && h > 76f;
+            bool showBadge = false; // 实际聊天 HUD 没有“预览”角标；预览不再占用历史区顶部
             _chatPreviewBadge.gameObject.SetActive(showBadge);
             if (showBadge)
             {

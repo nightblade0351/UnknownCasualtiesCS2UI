@@ -16,7 +16,7 @@ namespace UCCS2
             Add(m, "tab.mods", "模组列表", "Mod List");
             Add(m, "tab.mp", "联机游戏", "Play Online");
             Add(m, "tab.start", "开始", "Play");
-            Add(m, "tab.music", "音乐盒装备", "Music Kits");
+            Add(m, "tab.music", "音乐盒", "Music Box");
             Add(m, "tab.store", "商城", "Store");
             Add(m, "tab.home", "主界面", "Home");
             Add(m, "tip.home", "主界面", "Home");
@@ -165,7 +165,7 @@ Add(m, "start.save.dialog.confirm", "保存", "Save");
             Add(m, "start.saves.cheat", "作弊存档", "Cheated");
             Add(m, "start.tutorial.confirm", "开始新手教程？", "Start the tutorial?");
 
-            Add(m, "music.title", "音乐盒装备", "Music Kits");
+            Add(m, "music.title", "音乐盒", "Music Box");
             Add(m, "music.default", "游戏默认", "Game Default");
             Add(m, "music.equipped", "已装备", "Equipped");
             Add(m, "music.equip", "装备", "Equip");

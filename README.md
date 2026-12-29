@@ -2,7 +2,7 @@
 
 > **AI 生成内容声明 / AI-Generated Content Notice**：本仓库的**代码、界面文案、文档与提交内容包含 AI 生成或 AI 辅助修改**的内容。详情、人工审核范围与使用提醒见 [AI_GENERATED_CONTENT.md](AI_GENERATED_CONTENT.md)。
 
-> BepInEx 5 插件 · 游戏版本 Casualties Unknown V1.1.0 · 插件 GUID `com.everywhere.unknowncasualties.cs2ui` · 当前版本 0.2.0
+> BepInEx 5 插件 · 游戏版本 Casualties Unknown V1.1.0 · 插件 GUID `com.everywhere.unknowncasualties.cs2ui` · 当前版本 0.2.1
 >
 > 项目名已从 `UnknownCasualtiesCS2UI` 改为 **CSTCU**：插件显示名、DLL 文件名（`CSTCU.dll`）、安装目录（`BepInEx\plugins\CSTCU\`）、制作人员页与文档均已改名。为避免旧配置失效，插件 GUID（`com.everywhere.unknowncasualties.cs2ui`）和配置文件路径保持不变；仓库目录名暂时保留 `UnknownCasualtiesCS2UI`。
 
@@ -11,6 +11,8 @@
 ![总览](media/showcase.png)
 
 ## 发布版说明
+
+**0.2.1 更新**：模组列表新增禁用/启用（`.disabled` 后缀）与彻底删除（含确认窗、残留清理）；资料页新增信任/封禁入口；皮肤槽改为打开 Together 皮肤图形界面；聊天预览尺寸对齐实际 HUD；修复英文界面按钮文字溢出与标签重叠；补齐英文界面（存档名、模组操作、商城状态、联机状态等）；移除指定的说明类文案；“音乐盒装备”改为“音乐盒”。本版代码与文档仍包含 AI 生成内容，详见 [AI_GENERATED_CONTENT.md](AI_GENERATED_CONTENT.md)。
 
 - 适用：**Casualties Unknown V1.1.0** + Together **官方版 5.5.11** / 修饰版 **5.5.9-Coop1**。
 - 安装：下载 [Releases](../../releases) 里的 `CSTCU.dll`，放到 `BepInEx\plugins\CSTCU\CSTCU.dll`（官方版也可直接放 `BepInEx\plugins\CSTCU.dll`），启动游戏即可。

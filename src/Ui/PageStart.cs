@@ -443,6 +443,7 @@ namespace UCCS2
             RectTransform row = SideRow("B_" + st.name, y, h);
             Text lab = Ui.Txt(row, "L", Locale.GetOther("runset" + st.name), 17, Theme.Text, TextAnchor.MiddleLeft);
             Ui.Place(lab.rectTransform, Ui.ML, Ui.ML, 14f, 0f, 290f, 26f);
+            Ui.Fit(lab, 11);
             bool cur = rs.ContainsKey(st.name) && rs[st.name] is bool && (bool)rs[st.name];
             string key = st.name;
             Image block; RawImage ck;
@@ -457,6 +458,7 @@ namespace UCCS2
             RectTransform row = SideRow("F_" + st.name, y, h);
             Text lab = Ui.Txt(row, "L", Locale.GetOther("runset" + st.name), 17, Theme.Text, TextAnchor.MiddleLeft);
             Ui.Place(lab.rectTransform, Ui.TL, Ui.TL, 14f, -2f, 280f, 24f);
+            Ui.Fit(lab, 11);
             float val = 0f;
             if (rs.ContainsKey(st.name) && rs[st.name] != null) { try { val = Convert.ToSingle(rs[st.name]); } catch { } }
             val = Mathf.Clamp(val, st.limits.min, st.limits.max);
@@ -496,11 +498,13 @@ namespace UCCS2
             RectTransform row = SideRow("D_" + st.name, y, h);
             Text lab = Ui.Txt(row, "L", Locale.GetOther("runset" + st.name), 17, Theme.Text, TextAnchor.MiddleLeft);
             Ui.Place(lab.rectTransform, Ui.ML, Ui.ML, 14f, 0f, 240f, 26f);
+            Ui.Fit(lab, 11);
             int val = 0;
             if (rs.ContainsKey(st.name) && rs[st.name] != null) { try { val = Convert.ToInt32(rs[st.name]); } catch { } }
             val = Mathf.Clamp(val, 0, st.choices.Length - 1);
             Text vt = Ui.Txt(row, "V", Locale.GetOther("runset" + st.name + st.choices[val]), 16, Theme.Accent2, TextAnchor.MiddleRight);
             Ui.Place(vt.rectTransform, Ui.MR, Ui.MR, -8f, 0f, 110f, 24f);
+            Ui.Fit(vt, 10);
             Button hit = Ui.Area(row, "Cyc");
             RectTransform hr = hit.GetComponent<RectTransform>();
             Ui.Place(hr, Ui.MR, Ui.MR, -4f, 0f, 118f, 38f);
@@ -929,16 +933,19 @@ namespace UCCS2
 
             Text nl = Ui.Txt(box, "NameLabel", I18n.T("start.edit.name"), 18, 0xb6dcf6, TextAnchor.MiddleLeft);
             Ui.Place(nl.rectTransform, Ui.TL, Ui.TL, 32f, -84f, 100f, 40f);
+            Ui.Fit(nl, 11);
             _editNameInput = NameInput(box, 132f, 82f, 720f, 42f, cd.name, 24);
 
             Text il = Ui.Txt(box, "ImageLabel", I18n.T("start.edit.image"), 18, 0xb6dcf6, TextAnchor.MiddleLeft);
             Ui.Place(il.rectTransform, Ui.TL, Ui.TL, 32f, -146f, 100f, 40f);
+            Ui.Fit(il, 11);
             _editThumbs = Ui.Node(box, "Thumbs");
             Ui.Place(_editThumbs, Ui.TL, Ui.TL, 132f, -146f, 760f, 160f);
             BuildEditThumbs();
 
             Text dl = Ui.Txt(box, "DescLabel", I18n.T("start.edit.desc"), 18, 0xb6dcf6, TextAnchor.MiddleLeft);
             Ui.Place(dl.rectTransform, Ui.TL, Ui.TL, 32f, -330f, 100f, 40f);
+            Ui.Fit(dl, 11);
             _editDescInput = DescInput(box, 132f, 326f, 720f, 82f, cd.desc, 160);
             Text hint = Ui.Txt(box, "Hint", I18n.IsZh ? "图片选自原版难度图；简介留空则不在卡片/主界面显示；保存后立即同步。" : "Pick an original artwork; an empty description is hidden on cards and home; changes apply on save.", 13, 0x8fa9bf, TextAnchor.MiddleLeft);
             Ui.Place(hint.rectTransform, Ui.TL, Ui.TL, 132f, -418f, 740f, 24f);

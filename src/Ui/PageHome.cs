@@ -132,7 +132,7 @@ namespace UCCS2
                 }
                 else
                 {
-                    Label(r, "音乐盒", 16, Ui.TL, 15, -5, 228, 30);
+                    Label(r, L("音乐盒", "Music Box"), 16, Ui.TL, 15, -5, 228, 30);
 
                     // 小封面：108×108，居中放在卡片上部；封面外的深色底框保证无封面/异常时“？”也居中。
                     Image frame = Ui.Rounded(r, "CoverFrame", 0x0e1a26, 1f, 4);

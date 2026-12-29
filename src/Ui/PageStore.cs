@@ -84,9 +84,9 @@ namespace UCCS2
             _backBtn.gameObject.SetActive(false);
 
             _apiStatus = Ui.Txt(Root, "ApiStatus", "", 15, 0xb7cde0, TextAnchor.MiddleRight);
-            Ui.Place(_apiStatus.rectTransform, Ui.TR, Ui.TR, -320f, -74f, 250f, 34f);
+            Ui.Place(_apiStatus.rectTransform, Ui.TR, Ui.TR, -392f, -74f, 250f, 34f);
             _apiStatus.raycastTarget = false;
-            Button refreshBtn = Btn(Root, "Refresh", I18n.IsZh ? "刷新" : "Refresh", -228f, 0f, 84f, 34f, 0x1b3a52, 0x28536f, 0x132b3d, 0xdfeaf5, delegate
+            Button refreshBtn = Btn(Root, "Refresh", I18n.IsZh ? "刷新" : "Refresh", -276f, 0f, 108f, 34f, 0x1b3a52, 0x28536f, 0x132b3d, 0xdfeaf5, delegate
             {
                 NexusStore.ClearFinishedJobs();
                 _lastJobsSig = "";
@@ -95,11 +95,11 @@ namespace UCCS2
             }, 15, true);
             RectTransform refreshRt = refreshBtn.GetComponent<RectTransform>();
             refreshRt.anchorMin = Ui.TR; refreshRt.anchorMax = Ui.TR; refreshRt.pivot = Ui.TR;
-            refreshRt.anchoredPosition = new Vector2(-228f, -74f); refreshRt.sizeDelta = new Vector2(84f, 34f);
-            Button apiBtn = Btn(Root, "ApiSettings", I18n.IsZh ? "API 设置" : "API Settings", -120f, 0f, 100f, 34f, 0x1b3a52, 0x28536f, 0x132b3d, 0xdfeaf5, delegate { ShowKeyPanel(true); }, 15, true);
+            refreshRt.anchoredPosition = new Vector2(-276f, -74f); refreshRt.sizeDelta = new Vector2(108f, 34f);
+            Button apiBtn = Btn(Root, "ApiSettings", I18n.IsZh ? "API 设置" : "API Settings", -120f, 0f, 144f, 34f, 0x1b3a52, 0x28536f, 0x132b3d, 0xdfeaf5, delegate { ShowKeyPanel(true); }, 15, true);
             RectTransform apiRt = apiBtn.GetComponent<RectTransform>();
             apiRt.anchorMin = Ui.TR; apiRt.anchorMax = Ui.TR; apiRt.pivot = Ui.TR;
-            apiRt.anchoredPosition = new Vector2(-120f, -74f); apiRt.sizeDelta = new Vector2(100f, 34f);
+            apiRt.anchoredPosition = new Vector2(-120f, -74f); apiRt.sizeDelta = new Vector2(144f, 34f);
 
             _viewport = Ui.Node(Root, "Viewport");
             _viewport.anchorMin = new Vector2(0.5f, 0f); _viewport.anchorMax = new Vector2(0.5f, 1f); _viewport.pivot = new Vector2(0.5f, 0.5f);
@@ -221,22 +221,16 @@ namespace UCCS2
             Btn(panel, "OpenApi", I18n.IsZh ? "获取 API Key" : "Get API key", 34f, 248f, 150f, 34f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate { OpenUrl("https://www.nexusmods.com/users/myaccount?tab=api"); }, 14);
             Btn(panel, "OpenMods", I18n.IsZh ? "Nexus 模组页" : "Nexus mods", 194f, 248f, 180f, 34f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate { OpenUrl("https://www.nexusmods.com/" + NexusStore.GameDomain + "/mods/"); }, 14);
 
-            Text note = Ui.Txt(panel, "Note", I18n.IsZh
-                ? "下载：免费账号可能无法通过 API 获取直链。浏览器下载 zip 后放入下方目录，再到模组详情点“本地安装”。自动安装仅支持 .zip（.7z/.rar 手动解压），安装后需重启游戏。"
-                : "Downloads: free accounts may not get direct links from the API. Download the zip in a browser, put it in the folder below, then use Local install in mod details. Auto-install is .zip only (.7z/.rar manual); restart after installing.", 13, 0x9fb3c6, TextAnchor.UpperLeft);
-            Ui.Place(note.rectTransform, Ui.TL, Ui.TL, 34f, -300f, 630f, 64f);
-            Ui.Wrap(note);
-            note.raycastTarget = false;
             Text path = Ui.Txt(panel, "Path", NexusStore.DownloadsDir, 11, ColText, TextAnchor.MiddleLeft);
-            Ui.Place(path.rectTransform, Ui.TL, Ui.TL, 34f, -366f, 632f, 32f);
+            Ui.Place(path.rectTransform, Ui.TL, Ui.TL, 34f, -300f, 632f, 32f);
             path.horizontalOverflow = HorizontalWrapMode.Wrap;
             path.verticalOverflow = VerticalWrapMode.Truncate;
             path.raycastTarget = false;
-            Btn(panel, "CopyPath", I18n.IsZh ? "复制路径" : "Copy path", 34f, 406f, 90f, 30f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate
+            Btn(panel, "CopyPath", I18n.IsZh ? "复制路径" : "Copy path", 34f, 342f, 90f, 30f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate
             {
                 try { GUIUtility.systemCopyBuffer = NexusStore.DownloadsDir; } catch { }
             }, 13);
-            Btn(panel, "OpenDir", I18n.IsZh ? "打开目录" : "Open folder", 134f, 406f, 90f, 30f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate
+            Btn(panel, "OpenDir", I18n.IsZh ? "打开目录" : "Open folder", 134f, 342f, 90f, 30f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate
             {
                 try { System.IO.Directory.CreateDirectory(NexusStore.DownloadsDir); Application.OpenURL("file:///" + NexusStore.DownloadsDir.Replace("\\", "/")); } catch { }
             }, 13);
@@ -376,13 +370,13 @@ namespace UCCS2
                     if (!j.done && !j.failed && activeProg < 0f) activeProg = Mathf.Clamp01(j.progress);
                     if (shown > 0) sb.Append("\n");
                     int pct = Mathf.RoundToInt(Mathf.Clamp01(j.progress) * 100f);
-                    if (j.done) sb.Append("[完成] ").Append(j.modName).Append("  ·  ").Append(j.stage);
-                    else if (j.failed) sb.Append("[失败] ").Append(j.modName).Append("  ·  ").Append(j.error);
+                    if (j.done) sb.Append(I18n.IsZh ? "[完成] " : "[Done] ").Append(j.modName).Append("  ·  ").Append(j.stage);
+                    else if (j.failed) sb.Append(I18n.IsZh ? "[失败] " : "[Failed] ").Append(j.modName).Append("  ·  ").Append(j.error);
                     else sb.Append(j.modName).Append("  ").Append(pct).Append("%  ·  ").Append(j.stage);
                     sig += j.id + ":" + (j.done ? "D" : (j.failed ? "F" : "R")) + ";";
                     shown++;
                 }
-                if (jobs.Count > 2) sb.Append("\n…另有 " + (jobs.Count - 2) + " 个任务");
+                if (jobs.Count > 2) sb.Append((I18n.IsZh ? "\n…另有 " : "\n…and ") + (jobs.Count - 2) + (I18n.IsZh ? " 个任务" : " more tasks"));
                 _jobsText.text = sb.ToString();
                 bool active = activeProg >= 0f;
                 if (_jobsProgBg != null) { _jobsProgBg.gameObject.SetActive(active); _jobsProgFill.gameObject.SetActive(active); if (active) _jobsProgFill.rectTransform.sizeDelta = new Vector2(1740f * activeProg, 3f); }
@@ -657,12 +651,6 @@ namespace UCCS2
             Btn(card, "FillKey", I18n.IsZh ? "填写 API Key" : "Enter API key", 38f, 152f, 170f, 40f, 0x2d6b96, 0x3987bc, 0x225474, 0xffffff, delegate { ShowKeyPanel(true); }, 16);
             Btn(card, "OpenApi", I18n.IsZh ? "获取 API Key" : "Get API key", 220f, 152f, 160f, 40f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate { OpenUrl("https://www.nexusmods.com/users/myaccount?tab=api"); }, 15);
             Btn(card, "OpenMods", I18n.IsZh ? "Nexus 模组页" : "Nexus mods", 392f, 152f, 190f, 40f, 0x1d3349, 0x2b4b68, 0x142638, ColText, delegate { OpenUrl("https://www.nexusmods.com/" + NexusStore.GameDomain + "/mods/"); }, 15);
-            Text n = Ui.Txt(card, "N", I18n.IsZh
-                ? "免费 Nexus 账号可能无法通过 API 获取直链；可浏览器下载 zip 后本地安装。详见右上“API 设置”。"
-                : "Free Nexus accounts may not get direct download links; download the zip in a browser and use Local install. See API Settings (top right).", 13, 0x8aa1b6, TextAnchor.UpperLeft);
-            Ui.Place(n.rectTransform, Ui.TL, Ui.TL, 38f, -216f, 1020f, 44f);
-            Ui.Wrap(n);
-            n.raycastTarget = false;
             return 350f;
         }
 
