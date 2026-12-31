@@ -226,6 +226,18 @@ namespace UCCS2
             catch (Exception e) { Log.Error("只显示原版角色选择页失败", e); try { OpenRunSettings(); } catch { } }
         }
 
+        /// <summary>CSTCU 接管菜单时隐藏原版 RunSettings/角色选择根面板；进入原版角色页前会由交接流程重新打开。</summary>
+        public static void HideRunSettingsScreen()
+        {
+            try
+            {
+                PreRunScript p = PreRunScript.instance;
+                if (p != null && p.runSettingsScreen != null && p.runSettingsScreen.activeSelf)
+                    p.runSettingsScreen.SetActive(false);
+            }
+            catch { }
+        }
+
         /// <summary>本模组界面在场时，原版新手教程提示不应把界面切回原版：直接隐藏并标记已处理，改由 CSTCU 自己的教程提示/入口接管。</summary>
         public static bool SuppressNativeTutorialWarning()
         {
@@ -291,6 +303,7 @@ namespace UCCS2
             List<Setting> res = new List<Setting>();
             HashSet<string> seen = new HashSet<string>();
             Settings.EnsureLoaded();
+            if (cat == Setting.SettingCategory.Audio) EnsureMusicBoxDropdown();
             for (int i = 0; i < VanillaSettingNames.Length; i++)
             {
                 Setting s = LiveSetting(VanillaSettingNames[i]);
@@ -759,7 +772,17 @@ namespace UCCS2
 
         public static void StartTutorial()
         {
-            try { if (PreRunScript.instance != null) PreRunScript.instance.StartTutorial(); }
+            try
+            {
+                // 修饰版主机：原版 StartTutorial 会被 Together 的 CharacterReadyGate 拦截（主机未选角/客机未准备）。
+                // 原版主机教程实际走 WorldMP.LoadVanillaTutorialWorld（沙盒/教程世界），这里直接调用同一入口。
+                if (TogetherApi.Coop && TogetherApi.NetRunning)
+                {
+                    if (!TogetherApi.NetServer) { Log.Info("新手教程：仅主机可启动联机教程/沙盒。"); return; }
+                    if (TogetherApi.LoadHostTutorialWorld()) return;
+                }
+                if (PreRunScript.instance != null) PreRunScript.instance.StartTutorial();
+            }
             catch (Exception e) { Log.Error("启动新手教程失败", e); }
         }
 
@@ -778,74 +801,68 @@ namespace UCCS2
         // ---- 音乐盒模组 ----
         public const string MusicBoxGuid = "com.everywhere.unknowncasualties.musicbox";
 
-        /// <summary>查找音乐盒模组插件：优先 GUID；不同设备/版本 GUID 或文件夹名不同时按程序集/类型/SetMusicBox 方法兜底。</summary>
+        // CSTCUMB 和旧版 UnknownCasualtiesMusicBox 共用 GUID。残留 data 目录不是加载证据。
         private static PluginInfo FindMusicBoxPlugin()
         {
-            try
+            PluginInfo pi;
+            if (Chainloader.PluginInfos.TryGetValue(MusicBoxGuid, out pi) && pi != null && pi.Instance != null) return pi;
+            foreach (PluginInfo info in Chainloader.PluginInfos.Values)
             {
-                PluginInfo pi;
-                if (Chainloader.PluginInfos.TryGetValue(MusicBoxGuid, out pi) && pi.Instance != null) return pi;
-                foreach (KeyValuePair<string, PluginInfo> kv in Chainloader.PluginInfos)
-                {
-                    PluginInfo info = kv.Value;
-                    if (info == null || info.Instance == null) continue;
-                    Type t = info.Instance.GetType();
-                    string asm = "";
-                    try { asm = t.Assembly.GetName().Name ?? ""; } catch { }
-                    string meta = info.Metadata != null ? (info.Metadata.Name ?? "") : "";
-                    bool match = (asm.IndexOf("musicbox", StringComparison.OrdinalIgnoreCase) >= 0)
-                              || (meta.IndexOf("musicbox", StringComparison.OrdinalIgnoreCase) >= 0)
-                              || ((t.FullName ?? "").IndexOf("musicbox", StringComparison.OrdinalIgnoreCase) >= 0)
-                              || (t.GetMethod("SetMusicBox", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null);
-                    if (match) return info;
-                }
+                if (info == null || info.Instance == null) continue;
+                string name = info.Metadata == null ? null : info.Metadata.Name;
+                if (string.Equals(name, "CSTCUMB", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "UnknownCasualtiesMusicBox", StringComparison.OrdinalIgnoreCase)
+                    || info.Instance.GetType().FullName == "UCMB.MusicBoxPlugin") return info;
             }
-            catch { }
             return null;
         }
 
-        public static bool MusicBoxInstalled
+        public static bool MusicBoxInstalled { get { return FindMusicBoxPlugin() != null; } }
+
+        private static float _nextBoxRepair;
+        private static bool _boxRepairWarned;
+        private static SettingDropdown EnsureMusicBoxDropdown()
         {
-            get
+            PluginInfo plugin = FindMusicBoxPlugin();
+            if (plugin == null) return null;
+            try
             {
-                try
+                Settings.EnsureLoaded();
+                SettingDropdown box = LiveSetting("ucmb.box") as SettingDropdown;
+                if (box != null) return box.choices != null && box.choices.Length > 0 ? box : null;
+                if (Time.unscaledTime < _nextBoxRepair) return null;
+                _nextBoxRepair = Time.unscaledTime + 1f;
+
+                // 全新安装时原版可能在 CSTCUMB 首次注入与配置对账之间重建 settings。
+                // 补回插件自己的控件和回调，再由插件恢复当前选曲及音量，不写默认值。
+                Type type = plugin.Instance.GetType();
+                Type ui = type.Assembly.GetType("UCMB.SettingsUi", true);
+                const BindingFlags flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                Type[] signature = { type };
+                MethodInfo inject = ui.GetMethod("EnsureInjected", flags, null, signature, null);
+                MethodInfo sync = ui.GetMethod("ReconcileFromCfg", flags, null, signature, null);
+                if (inject == null || sync == null) throw new MissingMethodException("UCMB.SettingsUi");
+                object[] args = { plugin.Instance };
+                inject.Invoke(null, args);
+                sync.Invoke(null, args);
+                box = LiveSetting("ucmb.box") as SettingDropdown;
+                if (box != null && box.choices != null && box.choices.Length > 0)
                 {
-                    if (FindMusicBoxPlugin() != null) return true;
-                    if (MusicBoxDropdown != null) return true;
-                    string dir = MusicBoxDataDir();
-                    if (!string.IsNullOrEmpty(dir) && Directory.Exists(dir)) return true;
-                    return false;
+                    _nextBoxRepair = 0f;
+                    _boxRepairWarned = false;
+                    Log.Info("已恢复 CSTCUMB 音频设置，音乐盒数量：" + (box.choices.Length - 1));
+                    return box;
                 }
-                catch { return false; }
             }
+            catch (Exception e)
+            {
+                if (!_boxRepairWarned) Log.Warn("恢复 CSTCUMB 音频设置失败：" + e.GetBaseException().Message);
+                _boxRepairWarned = true;
+            }
+            return null;
         }
 
-        public static SettingDropdown MusicBoxDropdown
-        {
-            get
-            {
-                try
-                {
-                    SettingDropdown sd = LiveSetting("ucmb.box") as SettingDropdown;
-                    if (sd != null) return sd;
-                    // 设置名/加载顺序在不同设备上可能不同：扫描 Settings.settings 里的下拉项。
-                    Settings.EnsureLoaded();
-                    List<Setting> list = Settings.settings;
-                    if (list == null) return null;
-                    SettingDropdown big = null;
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        SettingDropdown d = list[i] as SettingDropdown;
-                        if (d == null || d.choices == null || d.choices.Length == 0) continue;
-                        string n = (d.name ?? "").ToLowerInvariant();
-                        if (n.Contains("ucmb") || n.Contains("musicbox") || n.Contains("music_box")) return d;
-                        if (big == null && d.choices.Length >= 50) big = d;   // 音乐盒列表通常有上百首
-                    }
-                    return big;
-                }
-                catch { return null; }
-            }
-        }
+        public static SettingDropdown MusicBoxDropdown { get { return EnsureMusicBoxDropdown(); } }
 
         /// <summary>立即切换音乐盒：直接调用音乐盒模组自己的 SetMusicBox（写配置并触发立即重播）。
         /// 不能只调用 SettingDropdown.Apply：音乐盒模组要求原版设置页处于打开状态，否则会忽略变更。</summary>
@@ -961,48 +978,26 @@ namespace UCCS2
 
         public static string MusicBoxDataDir()
         {
-            // 优先取音乐盒插件程序集旁边的 data 目录（不同设备插件目录名可能不同）。
+            PluginInfo pi = FindMusicBoxPlugin();
+            if (pi == null) return "";
             try
             {
-                PluginInfo pi = FindMusicBoxPlugin();
-                if (pi != null && pi.Instance != null)
+                // CSTCUMB 按插件名定位 data，并不要求 DLL 和 data 同级。
+                string name = pi.Metadata.Name;
+                if (name == "CSTCUMB" || name == "UnknownCasualtiesMusicBox")
                 {
-                    string asm = pi.Instance.GetType().Assembly.Location;
-                    if (!string.IsNullOrEmpty(asm))
-                    {
-                        string d = Path.Combine(Path.GetDirectoryName(asm), "data");
-                        if (Directory.Exists(d)) return d;
-                    }
+                    string dir = Path.Combine(Paths.PluginPath, name, "data");
+                    if (Directory.Exists(dir)) return dir;
+                }
+                string location = pi.Location;
+                if (!string.IsNullOrEmpty(location))
+                {
+                    string beside = Path.Combine(Path.GetDirectoryName(location), "data");
+                    if (Directory.Exists(beside)) return beside;
                 }
             }
             catch { }
-            // 兼容旧路径：<游戏>/BepInEx/plugins/UnknownCasualtiesMusicBox/data
-            string fallback = "";
-            try
-            {
-                DirectoryInfo data = new DirectoryInfo(Application.dataPath);
-                string root = data.Parent != null ? data.Parent.FullName : Application.dataPath;
-                fallback = Path.Combine(Path.Combine(Path.Combine(Path.Combine(root, "BepInEx"), "plugins"), "UnknownCasualtiesMusicBox"), "data");
-                if (Directory.Exists(fallback)) return fallback;
-                // 再扫描 BepInEx/plugins 下任意 data 目录（取子文件夹最多的一个，音乐盒数据通常含上百个曲目目录）。
-                string plugins = Path.Combine(root, "BepInEx", "plugins");
-                if (Directory.Exists(plugins))
-                {
-                    string best = null; int bestCount = -1;
-                    try
-                    {
-                        foreach (string d in Directory.GetDirectories(plugins, "data", SearchOption.AllDirectories))
-                        {
-                            int n = 0; try { n = Directory.GetDirectories(d).Length; } catch { }
-                            if (n > bestCount) { bestCount = n; best = d; }
-                        }
-                    }
-                    catch { }
-                    if (best != null && bestCount >= 5) return best;
-                }
-            }
-            catch { }
-            return fallback;
+            return "";
         }
 
         private static string B(string zh, string en) { return I18n.IsZh ? zh : en; }
@@ -1446,6 +1441,36 @@ namespace UCCS2
             else msg = pending.Count > 0 ? B("已删除，重启后清理残留", "Deleted; residuals cleaned after restart") : B("已删除", "Deleted");
             Log.Info("模组删除：" + m.name + "（" + stem + "）→ " + msg);
             return true;
+        }
+
+        // ---- CuSaveManager 完整原生界面 ----
+        public const string SaveManagerGuid = "com.casualtiesUnknown.saveManager";
+
+        public static bool OpenSaveManagerUi()
+        {
+            try
+            {
+                PluginInfo pi = null;
+                foreach (KeyValuePair<string, PluginInfo> kv in Chainloader.PluginInfos)
+                {
+                    if (kv.Value != null && string.Equals(kv.Key, SaveManagerGuid, StringComparison.OrdinalIgnoreCase)) { pi = kv.Value; break; }
+                }
+                if (pi == null || pi.Instance == null) return false;
+                object inst = pi.Instance;
+                Type t = inst.GetType();
+                FieldInfo af = t.GetField("_openPanelAction", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                Action open = af != null ? af.GetValue(inst) as Action : null;
+                if (open != null) { open(); return true; }
+                FieldInfo wf = t.GetField("_window", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                object w = wf != null ? wf.GetValue(inst) : null;
+                if (w != null)
+                {
+                    MethodInfo m = w.GetType().GetMethod("OpenPanel", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                    if (m != null) { m.Invoke(w, null); return true; }
+                }
+            }
+            catch (Exception e) { Log.Warn("打开 CuSaveManager 界面失败：" + (e.InnerException != null ? e.InnerException.Message : e.Message)); }
+            return false;
         }
 
         // ---- 联机模组（Together / CasualtiesMP） ----

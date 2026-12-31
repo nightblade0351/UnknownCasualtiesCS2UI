@@ -22,7 +22,7 @@ namespace UCCS2
 
         protected override void Build()
         {
-            MakeButton(Root, "Back", "返回", 60f, 80f, 104f, 38f, delegate { M.ShowPage(MenuRoot.PageMods); }, false);
+            MakeButton(Root, "Back", I18n.T("common.back"), 60f, 80f, 104f, 38f, delegate { M.ShowPage(MenuRoot.PageMods); }, false);
             Text title = Ui.Txt(Root, "Title", I18n.IsZh ? "模组设置" : "Mod Settings", 34, Theme.Text, TextAnchor.MiddleLeft, 1f, true);
             Ui.Place(title.rectTransform, Ui.TL, Ui.TL, 188f, -76f, 600f, 46f);
             _sub = Ui.Txt(Root, "Sub", "", 17, Theme.TextDim, TextAnchor.MiddleLeft);
@@ -111,7 +111,9 @@ namespace UCCS2
                 Image bg = Ui.Rounded(row, "Bg", 0x182026, 0.9f, 4); Ui.Fill(bg.rectTransform);
                 Image ic = Ui.Icon(row, "Icon", "cube", Theme.Accent2, 1f, 26f);
                 Ui.Place(ic.rectTransform, Ui.ML, Ui.ML, 22f, 0f, 26f, 26f);
-                Text nm = Ui.Txt(row, "Name", p.title, 20, Theme.Text, TextAnchor.MiddleLeft, 1f, true);
+                string pTitle = p.title;
+                if (!I18n.IsZh && string.Equals(pTitle, "音乐盒", StringComparison.Ordinal)) pTitle = "Music Box";
+                Text nm = Ui.Txt(row, "Name", pTitle, 20, Theme.Text, TextAnchor.MiddleLeft, 1f, true);
                 Ui.Place(nm.rectTransform, Ui.ML, Ui.ML, 62f, 12f, 600f, 28f);
                 Text gd = Ui.Txt(row, "Guid", p.guid, 14, Theme.TextDim, TextAnchor.MiddleLeft);
                 Ui.Place(gd.rectTransform, Ui.ML, Ui.ML, 62f, -16f, 800f, 22f);
@@ -236,6 +238,18 @@ namespace UCCS2
                 : "New standalone options can be registered in ModSettingsRegistry without touching the mod list.",
                 14, Theme.TextDim, 0f, y, 1500f, 26f, false, TextAnchor.UpperLeft);
             return y + 40f;
+        }
+
+        // ------------------------------------------------------------------ CuSaveManager full UI
+        public static float BuildSaveManagerSettings(RectTransform content, MenuRoot menu)
+        {
+            // 存档管理器是完整 IMGUI 窗口：进入设置即打开原生界面覆盖在 CSTCU 上，关闭后保留此按钮可再次打开。
+            GameBridge.OpenSaveManagerUi();
+            MakeButton(content, "OpenSaveManagerFull", I18n.IsZh ? "打开完整存档管理器" : "Open full Save Manager", 0f, 8f, 340f, 44f, delegate
+            {
+                GameBridge.OpenSaveManagerUi();
+            }, true);
+            return 76f;
         }
 
         // ------------------------------------------------------------------ generic BepInEx config editor

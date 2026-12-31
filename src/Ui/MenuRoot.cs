@@ -102,6 +102,7 @@ namespace UCCS2
         private readonly Vector2 _backdropBase = Vector2.zero;
         private CanvasGroup _rootGroup;
         private bool _togetherOpen, _togetherSeen, _togetherUpdate;
+        internal static bool UpdateOverlayActive;
         private float _togetherTimer, _togetherPoll;
         private Vector2 _paraFirst, _paraLast;
         private bool _handoverPending;
@@ -122,6 +123,7 @@ namespace UCCS2
         // ------------------------------------------------------------------
         public void Build(RectTransform canvasRoot)
         {
+            UpdateOverlayActive = false;
             Instance = this;
             _root = canvasRoot;
             _rootGroup = Ui.Group(_root.gameObject);
@@ -407,6 +409,7 @@ namespace UCCS2
                 bool en = true; string tip = null;
                 if (t.pageId == PageMultiplayer) { en = mp; tip = "tip.notinstalled"; }
                 if (t.pageId == PageMusic) { en = music; tip = "tip.notinstalled"; }
+                if (en && !t.enabled && t.fx.hovered) ClearTip(t.disabledTipKey);
                 t.enabled = en; t.disabledTipKey = tip;
                 t.fx.interactable = en;
                 t.text.text = I18n.T(t.labelKey);
@@ -550,6 +553,7 @@ namespace UCCS2
             bool ok = GameBridge.OpenTogetherLobby();
             if (!ok) { SetTip("tip.notinstalled", true); return; }
             _togetherOpen = true; _togetherSeen = false; _togetherUpdate = false; _togetherTimer = 0f; _togetherPoll = 0f;
+            UpdateOverlayActive = false;
             _tipWanted = "";
             _rootGroup.alpha = 0f;
             _rootGroup.blocksRaycasts = false;
@@ -566,11 +570,13 @@ namespace UCCS2
             for (int i = 0; i < _tabs.Count; i++) { _tabs[i].fx.hovered = false; _tabs[i].fx.pressed = false; }
             if (!TogetherApi.OpenUpdatePopup()) return;
             _togetherOpen = true; _togetherSeen = false; _togetherUpdate = true; _togetherTimer = 0f; _togetherPoll = 0f;
+            UpdateOverlayActive = true;
             _tipWanted = "";
-            _rootGroup.alpha = 0f;
+            // 保留 CSTCU 画面作为底，原生更新弹窗通过 IMGUI 覆盖在上面；仅禁止底下的页面抢输入。
+            _rootGroup.alpha = 1f;
             _rootGroup.blocksRaycasts = false;
             _rootGroup.interactable = false;
-            Log.Info("已打开联机模组更新界面。");
+            Log.Info("已打开联机模组更新界面（覆盖在 CSTCU 上）。");
         }
 
         private void UpdateTogether(float dt)
@@ -588,6 +594,7 @@ namespace UCCS2
             if (!closed) return;
             _togetherOpen = false;
             _togetherUpdate = false;
+            UpdateOverlayActive = false;
             if (wasUpdate) GameBridge.CloseTogetherMenu();
             _rootGroup.alpha = 1f;
             _rootGroup.blocksRaycasts = true;
@@ -1118,6 +1125,13 @@ namespace UCCS2
                 }
                 return;
             }
+            // 主机开服后 Together 会自动打开原生 Stock 角色页；主机仍停留在 CSTCU 联机页时
+            // 立即关闭该自动角色页和 RunSettings，避免音乐盒误以为进入选角界面而播放 ChoosePart。
+            if (TogetherApi.Coop && TogetherApi.NetRunning && TogetherApi.NetServer && !TogetherApi.InWorld && !_modUiDisabled && !_handedOver && !_handoverPending && !_clientFlowActive && !_togetherOpen)
+            {
+                if (TogetherApi.StockCharacterShown || TogetherApi.StockCharacterVisible) TogetherApi.DismissCharacterPanel();
+                GameBridge.HideRunSettingsScreen();
+            }
             bool client = TogetherApi.ClientConnected;
             // 客机必须真正连上才进入联机选角流程；正在连接/连接失败时不要自动打开角色页。
             bool lobby = TogetherApi.NetRunning && !TogetherApi.Dedicated && (client || TogetherApi.NetServer);
@@ -1432,6 +1446,36 @@ namespace UCCS2
 
         /// <summary>官方版 IMGUI 叠层（左侧玩家/联机面板）是否应在本模组界面接管时隐藏。
         /// 手动切回原版、更新弹窗或菜单已销毁（世界内）时放行。</summary>
+        /// <summary>修饰版原生主菜单/联机设置是否应隐藏：CSTCU 菜单接管中、角色页交还期间，或更新弹窗覆盖期间。</summary>
+        /// <summary>主机在 CSTCU 联机页启动服务器后，Together 自动弹出的 Stock 角色页应被拦截；只有用户主动点开始/选角进入交接时才放行。</summary>
+        public static bool ShouldBlockAutoHostCharacterPanel
+        {
+            get
+            {
+                try
+                {
+                    MenuRoot m = Instance;
+                    return m != null && !m._modUiDisabled && !m._handedOver && !m._handoverPending && !m._clientFlowActive && !m._togetherOpen
+                        && TogetherApi.Coop && TogetherApi.NetRunning && TogetherApi.NetServer && !TogetherApi.InWorld;
+                }
+                catch { return false; }
+            }
+        }
+
+        public static bool ShouldHideTogetherChrome
+        {
+            get
+            {
+                try
+                {
+                    if (UpdateOverlayActive) return true;
+                    MenuRoot m = Instance;
+                    return m != null && !m._modUiDisabled && !m._togetherOpen && !m._handedOver;
+                }
+                catch { return false; }
+            }
+        }
+
         public static bool ShouldHideOfficialOverlay
         {
             get
@@ -1455,6 +1499,6 @@ namespace UCCS2
                                         Mathf.PerlinNoise(0f, Time.unscaledTime * 0.25f) - 0.5f) * 200f;
             return (_paraLast + drift) * scale;
         }
-        private void OnDestroy() { Art.Dispose(); if (Instance == this) Instance = null; }
+        private void OnDestroy() { UpdateOverlayActive = false; Art.Dispose(); if (Instance == this) Instance = null; }
     }
 }

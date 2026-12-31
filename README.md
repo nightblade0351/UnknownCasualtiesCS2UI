@@ -2,7 +2,7 @@
 
 > **AI 生成内容声明 / AI-Generated Content Notice**：本仓库的**代码、界面文案、文档与提交内容包含 AI 生成或 AI 辅助修改**的内容。详情、人工审核范围与使用提醒见 [AI_GENERATED_CONTENT.md](AI_GENERATED_CONTENT.md)。
 
-> BepInEx 5 插件 · 游戏版本 Casualties Unknown V1.1.0 · 插件 GUID `com.everywhere.unknowncasualties.cs2ui` · 当前版本 0.2.1
+> BepInEx 5 插件 · 游戏版本 Casualties Unknown V1.1.0 · 插件 GUID `com.everywhere.unknowncasualties.cs2ui` · 当前版本 0.2.2
 >
 > 项目名已从 `UnknownCasualtiesCS2UI` 改为 **CSTCU**：插件显示名、DLL 文件名（`CSTCU.dll`）、安装目录（`BepInEx\plugins\CSTCU\`）、制作人员页与文档均已改名。为避免旧配置失效，插件 GUID（`com.everywhere.unknowncasualties.cs2ui`）和配置文件路径保持不变；仓库目录名暂时保留 `UnknownCasualtiesCS2UI`。
 
@@ -11,6 +11,20 @@
 ![总览](media/showcase.png)
 
 ## 发布版说明
+
+**0.2.2 更新**：
+- 商城说明渲染：清理 Nexus 描述里混入的 BBCode、HTML 标签、`<br />`、HTML 实体与 Markdown 残留（修复 CSTCU 等模组的说明显示成源码的问题）；
+- 首启音乐盒：修复全新电脑/全新设置下 CSTCUMB 设置被原版重建导致误报“未安装该模组”；保留插件实例检测并自动补注入/恢复选曲与音量；
+- 商城下载量：修复首次启动全部显示 0；后台刷新改走 Nexus v2 GraphQL，请求串行+重试，缓存合并保留下载量，不再用 v1 的 0 覆盖；
+- 主机联机：启动服务器后不再被 Together 自动弹出的 Stock 角色页/设置页带偏，避免误播角色选择音乐；主机点新手教程直接进入原版教程/沙盒世界；首次教程提示允许主机开始教程；
+- 客机选角返回：拦截原生联机主菜单/设置界面，避免选完角色后短暂闪现原版设置界面；
+- 更新弹窗：修饰版原生更新界面直接覆盖在 CSTCU 上，不再整页替换；
+- 踢出玩家：修复 `knetid` 玩家 ID 解析，主机/管理员玩家列表行右侧现在正常显示封禁、踢出、信任按钮；
+- 开始页：预设卡片简介字号放大并支持独立上下滚动；修复拖动左侧难度滑块时右侧预设滚动条反复闪烁；
+- 模组设置：CuSaveManager 改为直接打开完整原生存档管理界面；补全英文 Back 按钮与 Music Box 标题；
+- 本版代码、界面文案与文档仍包含 AI 生成内容，详见 [AI_GENERATED_CONTENT.md](AI_GENERATED_CONTENT.md)。
+
+**0.2.1 更新**：模组列表新增禁用/启用（`.disabled` 后缀）与彻底删除（含确认窗、残留清理）；资料页新增信任/封禁入口；皮肤槽改为打开 Together 皮肤图形界面；聊天预览尺寸对齐实际 HUD；修复英文界面按钮文字溢出与标签重叠；补齐英文界面（存档名、模组操作、商城状态、联机状态等）；移除指定的说明类文案；“音乐盒装备”改为“音乐盒”。本版代码与文档仍包含 AI 生成内容，详见 [AI_GENERATED_CONTENT.md](AI_GENERATED_CONTENT.md)。
 
 **0.2.1 更新**：模组列表新增禁用/启用（`.disabled` 后缀）与彻底删除（含确认窗、残留清理）；资料页新增信任/封禁入口；皮肤槽改为打开 Together 皮肤图形界面；聊天预览尺寸对齐实际 HUD；修复英文界面按钮文字溢出与标签重叠；补齐英文界面（存档名、模组操作、商城状态、联机状态等）；移除指定的说明类文案；“音乐盒装备”改为“音乐盒”。本版代码与文档仍包含 AI 生成内容，详见 [AI_GENERATED_CONTENT.md](AI_GENERATED_CONTENT.md)。
 

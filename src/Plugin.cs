@@ -14,7 +14,7 @@ namespace UCCS2
     public class Cs2UiPlugin : BaseUnityPlugin
     {
         public const string Guid = "com.everywhere.unknowncasualties.cs2ui";
-        public const string Version = "0.2.1";
+        public const string Version = "0.2.2";
 
         public static Cs2UiPlugin Instance;
         public static string PendingPageAfterReload;
@@ -137,7 +137,6 @@ namespace UCCS2
             _harmony = h;
             try
             {
-                if (TogetherApi.Coop) { _officialOverlayPatched = true; return; }
                 Type ui = null;
                 Assembly[] asms = AppDomain.CurrentDomain.GetAssemblies();
                 for (int i = 0; i < asms.Length && ui == null; i++)
@@ -145,7 +144,9 @@ namespace UCCS2
                     try { ui = asms[i].GetType("Together.UIMainMenu", false); } catch { }
                 }
                 if (ui == null) return;
-                MethodInfo prefix = typeof(OfficialOverlayGuard).GetMethod("Prefix", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                // 官方版隐藏官方 IMGUI 面板；修饰版隐藏原生主菜单/设置，但把控制权交还原生联机页时放行。
+                Type guard = TogetherApi.Coop ? typeof(TogetherChromeGuard) : typeof(OfficialOverlayGuard);
+                MethodInfo prefix = guard.GetMethod("Prefix", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
                 if (prefix == null) return;
                 int patched = 0;
                 string[] names = { "_GUI_DrawSideMenuWithPlayerList", "_GUI_DrawMPMainMenu" };
@@ -156,13 +157,33 @@ namespace UCCS2
                     h.Patch(m, prefix: new HarmonyMethod(prefix));
                     patched++;
                 }
+                if (TogetherApi.Coop)
+                {
+                    try
+                    {
+                        Type cl = null;
+                        for (int i = 0; i < asms.Length && cl == null; i++)
+                        {
+                            try { cl = asms[i].GetType("Together.CharacterLobby", false); } catch { }
+                        }
+                        MethodInfo rp = cl != null ? cl.GetMethod("ReopenPanel", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null) : null;
+                        if (rp != null)
+                        {
+                            MethodInfo cprefix = typeof(TogetherChromeGuard).GetMethod("PrefixCharacterPanel", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                            if (cprefix != null) h.Patch(rp, prefix: new HarmonyMethod(cprefix));
+                        }
+                    }
+                    catch (Exception ex) { Log.Warn("拦截主机自动角色页补丁应用失败：" + ex.Message); }
+                }
                 if (patched > 0)
                 {
                     _officialOverlayPatched = true;
-                    Log.Info("官方版联机 IMGUI 面板拦截补丁已应用（左侧玩家/联机面板隐藏，聊天窗口保留）。");
+                    Log.Info(TogetherApi.Coop
+                        ? "修饰版原生联机菜单拦截补丁已应用（保留更新弹窗与原生联动，隐藏会闪现的设置界面）。"
+                        : "官方版联机 IMGUI 面板拦截补丁已应用（左侧玩家/联机面板隐藏，聊天窗口保留）。");
                 }
             }
-            catch (Exception e) { Log.Warn("官方版 IMGUI 面板拦截补丁应用失败：" + e.Message); }
+            catch (Exception e) { Log.Warn("联机原生 IMGUI 面板拦截补丁应用失败：" + e.Message); }
         }
 
         /// <summary>给 Together.WorldMP.LoadVanillaGeneratedWorld 加保护（Together 程序集不在编译引用里，运行时反射打补丁）。</summary>

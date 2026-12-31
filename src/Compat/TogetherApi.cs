@@ -1161,7 +1161,22 @@ namespace UCCS2
             }
             return list;
         }
-        private static int ToI(object o) { try { return Convert.ToInt32(o, CultureInfo.InvariantCulture); } catch { return 0; } }
+        private static int ToI(object o)
+        {
+            if (o == null) return 0;
+            try { if (o is IConvertible) return Convert.ToInt32(o, CultureInfo.InvariantCulture); } catch { }
+            try { int n; if (int.TryParse(o.ToString(), out n)) return n; } catch { }
+            try
+            {
+                Type t = o.GetType();
+                FieldInfo f = t.GetField("id", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (f != null) return Convert.ToInt32(f.GetValue(o), CultureInfo.InvariantCulture);
+                PropertyInfo p = t.GetProperty("id", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (p != null) return Convert.ToInt32(p.GetValue(o, null), CultureInfo.InvariantCulture);
+            }
+            catch { }
+            return 0;
+        }
         public static void RefreshServers() { CallStatic("Together.UIServerBrowser", "ReloadList"); }
         public static void ReloadUiTextures() { CallStatic("Together.UIBullshit", "ResizeGUITextures"); }
         public static bool JoinServer(MpServer s)
@@ -1534,6 +1549,45 @@ namespace UCCS2
             catch (Exception e) { Log.Warn("取消信任失败：" + e.Message); return false; }
         }
 
+        /// <summary>主机进入新手教程/沙盒时先确认本地角色，避免 Together 的 CharacterReadyGate 阻断。</summary>
+        public static bool ChooseHostCharacter()
+        {
+            try
+            {
+                if (!Coop || !NetRunning || !NetServer) return false;
+                if (LocalPlayerChosen) return true;
+                Type t = T("Together.CharacterSelection");
+                if (t == null) return false;
+                int chr = 0;
+                try { object local = Static("Together.CharacterSelection", "Local"); if (local != null) chr = Convert.ToInt32(local, CultureInfo.InvariantCulture); } catch { }
+                MethodInfo choose = t.GetMethod("Choose", AllStatic, null, new Type[] { typeof(int) }, null);
+                if (choose == null) return false;
+                object r = choose.Invoke(null, new object[] { Mathf.Clamp(chr, 0, 2) });
+                bool ok = !(r is bool) || (bool)r;
+                if (ok) Log.Info("主机教程：已确认本地角色 " + Mathf.Clamp(chr, 0, 2));
+                return ok;
+            }
+            catch (Exception e) { Log.Warn("主机教程确认角色失败：" + (e.InnerException != null ? e.InnerException.Message : e.Message)); return false; }
+        }
+
+        /// <summary>修饰版主机直接进入原版教程/沙盒世界（绕过角色/准备门槛，等价于原版沙盒入口）。</summary>
+        public static bool LoadHostTutorialWorld()
+        {
+            try
+            {
+                if (!Coop || !NetRunning || !NetServer) return false;
+                ChooseHostCharacter();
+                Type w = T("Together.WorldMP");
+                if (w == null) return false;
+                MethodInfo m = w.GetMethod("LoadVanillaTutorialWorld", AllStatic, null, new Type[] { typeof(bool) }, null);
+                if (m == null) return false;
+                m.Invoke(null, new object[] { true });
+                Log.Info("主机教程：已直接加载沙盒/教程世界。");
+                return true;
+            }
+            catch (Exception e) { Log.Warn("主机教程加载沙盒世界失败：" + (e.InnerException != null ? e.InnerException.Message : e.Message)); return false; }
+        }
+
         public static bool CanManagePlayers
         {
             get
@@ -1542,7 +1596,9 @@ namespace UCCS2
                 {
                     if (!NetRunning || !NetServer) return false;
                     object can = CallStatic("Together.Con", "CanExecuteAdminCommands");
-                    return can is bool && (bool)can;
+                    if (can is bool && (bool)can) return true;
+                    // 主机拥有房间管理权（部分版本/配置下控制台管理员标志尚未同步）。
+                    return NetServer && !Dedicated;
                 }
                 catch { return false; }
             }

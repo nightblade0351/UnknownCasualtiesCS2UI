@@ -43,6 +43,15 @@ namespace UCCS2
         {
             EnsureBuiltins();
             if (string.IsNullOrEmpty(guid)) return null;
+            // CuSaveManager：不再用通用 Config 编辑器，打开其完整原生存档管理窗口并叠在模组设置上。
+            if (string.Equals(guid, GameBridge.SaveManagerGuid, StringComparison.OrdinalIgnoreCase))
+            {
+                Provider sm = new Provider();
+                sm.guid = guid;
+                sm.title = "CuSaveManager";
+                sm.build = delegate(RectTransform content, MenuRoot menu) { return PageModSettings.BuildSaveManagerSettings(content, menu); };
+                return sm;
+            }
             Provider p;
             if (_map.TryGetValue(guid, out p)) return p;
             // 兼容不同打包的 GUID：名称/GUID 含 musicbox 时归到音乐盒设置。

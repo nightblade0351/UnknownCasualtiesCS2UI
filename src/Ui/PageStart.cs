@@ -376,11 +376,15 @@ namespace UCCS2
 
         private void MarkCustom()
         {
-            // 修改左侧栏数值后：如果当前选中的是一个自定义难度，保持选中（之后可点“覆盖当前配置”写回）；
+            // 修改左侧栏数值后：如果当前选中的是自定义难度，保持选中（之后可点「覆盖当前配置」写回）；
             // 如果只是从预设改出来的临时配置，则保持“未选自定义”的状态。
+            // 关键：只在“选中态”真正变化时重建右侧网格；否则每拖一下滑块都重建 WheelScroller，
+            // 会把右侧滚动条销毁再创建，表现为持续闪烁并丢失滚动位置。
+            int oldPreset = CurrentPreset;
+            int oldCustom = _selectedCustom;
             if (_selectedCustom >= Store.Diffs.Count) _selectedCustom = -1;
             CurrentPreset = 6;
-            RebuildPresets();
+            if (oldPreset != 6 || oldCustom != _selectedCustom) RebuildPresets();
         }
 
         private void UpdateSaveButtons()
@@ -668,17 +672,42 @@ namespace UCCS2
             // 名称 & 介绍：都严格放在卡片内（描述用固定高度 + 截断，底边距 10px）。
             // 名称与介绍整体下移：标题不再与人物图重叠；描述区缩短以让出标题空间。
             Text nt = Ui.Txt(rt, "Name", title, 22, Theme.Text, TextAnchor.UpperLeft, 1f, true);
-            Ui.Place(nt.rectTransform, Ui.BL, Ui.BL, 14f, 86f, w - 28f, 46f);
+            Ui.Place(nt.rectTransform, Ui.BL, Ui.BL, 14f, 104f, w - 28f, 40f);
             Ui.Wrap(nt);
             nt.verticalOverflow = VerticalWrapMode.Truncate;
             nt.lineSpacing = 0.9f;
             if (!string.IsNullOrEmpty(desc))
             {
-                Text dt = Ui.Txt(rt, "Desc", desc, 11, 0xc6d4e1, TextAnchor.UpperLeft);
-                Ui.Place(dt.rectTransform, Ui.BL, Ui.BL, 14f, 8f, w - 26f, 72f);
+                // 简介字号放大，并给每张卡片独立的纵向滚动区域（滚轮/触摸拖动/右侧细滚动条）。
+                RectTransform dv = Ui.Node(rt, "DescView");
+                Ui.Place(dv, Ui.BL, Ui.BL, 12f, 8f, w - 24f, 90f);
+                dv.gameObject.AddComponent<RectMask2D>();
+                Image dvHit = dv.gameObject.AddComponent<Image>();
+                dvHit.color = new Color(0f, 0f, 0f, 0f);
+                dvHit.raycastTarget = true;
+                WheelScroller dws = dv.gameObject.AddComponent<WheelScroller>();
+                dws.viewport = dv;
+                dws.step = 28f;
+                dws.smoothTime = .12f;
+                dws.barOffset = -2f;
+                RectTransform dc = Ui.Node(dv, "DescContent");
+                dc.anchorMin = new Vector2(0f, 1f); dc.anchorMax = new Vector2(1f, 1f); dc.pivot = new Vector2(0.5f, 1f);
+                dc.anchoredPosition = Vector2.zero; dc.sizeDelta = new Vector2(0f, 100f);
+                float descW = w - 40f;
+                Text dt = Ui.Txt(dc, "Desc", desc, 13, 0xc6d4e1, TextAnchor.UpperLeft);
+                dt.rectTransform.anchorMin = new Vector2(0f, 1f); dt.rectTransform.anchorMax = new Vector2(0f, 1f); dt.rectTransform.pivot = new Vector2(0f, 1f);
+                dt.rectTransform.anchoredPosition = new Vector2(0f, 0f);
+                dt.rectTransform.sizeDelta = new Vector2(descW, 100f);
                 Ui.Wrap(dt);
-                dt.verticalOverflow = VerticalWrapMode.Truncate;
-                dt.lineSpacing = 0.95f;
+                dt.verticalOverflow = VerticalWrapMode.Overflow;
+                dt.lineSpacing = 1.06f;
+                float textH = 90f;
+                try { textH = Mathf.Max(30f, dt.preferredHeight + 6f); } catch { }
+                dt.rectTransform.sizeDelta = new Vector2(descW, textH);
+                dc.sizeDelta = new Vector2(0f, textH);
+                dws.content = dc;
+                dws.minY = 0f;
+                dws.maxY = Mathf.Max(0f, textH - 90f);
             }
 
             // 悬停/按下时整卡轻微提亮 + 缩放（原 bg 被渐变遮住，用独立高亮层做反馈）。
@@ -1380,7 +1409,8 @@ namespace UCCS2
         {
             if (PlayerPrefs.GetInt("didbasiccourse", 0) == 0)
             {
-                ShowTutorialPrompt(BeginRunProceed, TogetherApi.NetRunning);
+                // 客机不能自己开教程；主机开服后可以走沙盒/教程世界，因此首次提示也应允许主机“开始教程”。
+                ShowTutorialPrompt(BeginRunProceed, TogetherApi.NetRunning && !TogetherApi.NetServer);
                 return;
             }
             BeginRunProceed();

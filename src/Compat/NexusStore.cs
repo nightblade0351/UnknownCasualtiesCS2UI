@@ -66,6 +66,7 @@ namespace UCCS2
         public const string DefaultGameDomain = "scavprototype";
 
         private static readonly object Gate = new object();
+        private static readonly object NetGate = new object();
         private static StoreState _state;
         private static bool _stateLoaded;
 
@@ -174,7 +175,19 @@ namespace UCCS2
                 if (replace)
                 {
                     NexusModInfo merged = m;
-                    if (!authoritative && !string.IsNullOrEmpty(ex.description) && string.IsNullOrEmpty(merged.description)) merged.description = ex.description;
+                    long oldDownloads = ex.downloads, oldEndorsements = ex.endorsements;
+                    if (!authoritative)
+                    {
+                        if (!string.IsNullOrEmpty(ex.description) && string.IsNullOrEmpty(merged.description)) merged.description = ex.description;
+                        if (string.IsNullOrEmpty(merged.author)) merged.author = ex.author;
+                        if (string.IsNullOrEmpty(merged.summary)) merged.summary = ex.summary;
+                        if (string.IsNullOrEmpty(merged.category)) merged.category = ex.category;
+                        if (string.IsNullOrEmpty(merged.updated)) merged.updated = ex.updated;
+                        if (string.IsNullOrEmpty(merged.created)) merged.created = ex.created;
+                    }
+                    // v1 接口不返回 downloads；任何来源都不能用 0 覆盖已拿到的真实下载量。
+                    if (merged.downloads <= 0) merged.downloads = oldDownloads;
+                    if (merged.endorsements <= 0) merged.endorsements = oldEndorsements;
                     _state.latestMods[i] = merged;
                 }
                 else
@@ -515,12 +528,12 @@ namespace UCCS2
             string url = pathOrUrl.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? pathOrUrl : (ApiBase + pathOrUrl);
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "GET";
-            req.UserAgent = "CSTCU/0.2.1";
+            req.UserAgent = "CSTCU/0.2.2";
             req.Accept = "application/json";
             req.Timeout = 25000;
             req.ReadWriteTimeout = 25000;
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.1"; } catch { }
+            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.2"; } catch { }
             if (api)
             {
                 string key = ApiKey;
@@ -614,56 +627,59 @@ namespace UCCS2
                 demo.mods.AddRange(l); demo.total = l.Count; demo.offset = offset + l.Count; demo.hasMore = false;
                 return demo;
             }
-            try
+            Exception last = null;
+            for (int attempt = 0; attempt < 3; attempt++)
             {
-                string sort = search != null ? "relevance" : (kind == "latest" ? "createdAt" : "downloads");
-                string filter = "gameDomainName: [{value: " + JsonConvert.SerializeObject(GameDomain) + "}]";
-                if (search != null) filter += ", name: [{value: " + JsonConvert.SerializeObject(search) + ", op: WILDCARD}], op: AND";
-                string q = "{ mods(filter: {" + filter + "}, sort: [{" + sort + ": {direction: DESC}}], count: " + count + ", offset: " + offset + ") { totalCount nodes { modId name summary version author downloads endorsements createdAt updatedAt adultContent thumbnailUrl pictureUrl category } } }";
-                string json = HttpPostJson("https://api.nexusmods.com/v2/graphql", JsonConvert.SerializeObject(new { query = q }), true);
-                JObject root = JObject.Parse(json);
-                JArray errs = root["errors"] as JArray;
-                if (errs != null && errs.Count > 0) throw new ApiException(0, B("Nexus 列表查询失败：", "Nexus list query failed: ") + ToStr(errs[0]["message"]));
-                JObject data = root["data"] as JObject;
-                JObject modsObj = data != null ? data["mods"] as JObject : null;
-                if (modsObj == null) throw new ApiException(0, B("Nexus 列表无数据。", "Nexus returned no list data."));
-                JArray nodes = modsObj["nodes"] as JArray;
-                StoreListPage page = new StoreListPage();
-                int raw = 0;
-                if (nodes != null)
+                try
                 {
-                    raw = nodes.Count;
-                    for (int i = 0; i < nodes.Count; i++)
+                    lock (NetGate)
                     {
-                        JObject n = nodes[i] as JObject;
-                        if (n == null) continue;
-                        NexusModInfo m = MapGraphqlMod(n);
-                        // viewUploaderHidden 会隐藏未公开模组；再兜底过滤空标题，避免列表出现只有作者/版本的空白行。
-                        if (m.modId > 0 && m.name.Length > 0) page.mods.Add(m);
+                    string sort = search != null ? "relevance" : (kind == "latest" ? "createdAt" : "downloads");
+                    string filter = "gameDomainName: [{value: " + JsonConvert.SerializeObject(GameDomain) + "}]";
+                    if (search != null) filter += ", name: [{value: " + JsonConvert.SerializeObject(search) + ", op: WILDCARD}], op: AND";
+                    string q = "{ mods(filter: {" + filter + "}, sort: [{" + sort + ": {direction: DESC}}], count: " + count + ", offset: " + offset + ") { totalCount nodes { modId name summary version author downloads endorsements createdAt updatedAt adultContent thumbnailUrl pictureUrl category } } }";
+                    string json = HttpPostJson("https://api.nexusmods.com/v2/graphql", JsonConvert.SerializeObject(new { query = q }), true);
+                    JObject root = JObject.Parse(json);
+                    JArray errs = root["errors"] as JArray;
+                    if (errs != null && errs.Count > 0) throw new ApiException(0, B("Nexus 列表查询失败：", "Nexus list query failed: ") + ToStr(errs[0]["message"]));
+                    JObject data = root["data"] as JObject;
+                    JObject modsObj = data != null ? data["mods"] as JObject : null;
+                    if (modsObj == null) throw new ApiException(0, B("Nexus 列表无数据。", "Nexus returned no list data."));
+                    JArray nodes = modsObj["nodes"] as JArray;
+                    StoreListPage page = new StoreListPage();
+                    int raw = 0;
+                    if (nodes != null)
+                    {
+                        raw = nodes.Count;
+                        for (int i = 0; i < nodes.Count; i++)
+                        {
+                            JObject n = nodes[i] as JObject;
+                            if (n == null) continue;
+                            NexusModInfo m = MapGraphqlMod(n);
+                            // viewUploaderHidden 会隐藏未公开模组；再兜底过滤空标题，避免列表出现只有作者/版本的空白行。
+                            if (m.modId > 0 && m.name.Length > 0) page.mods.Add(m);
+                        }
+                    }
+                    page.total = (int)ToLong(modsObj["totalCount"]);
+                    page.offset = offset + raw;
+                    page.hasMore = raw > 0 && page.offset < page.total;
+                    RememberLatestList(page.mods);
+                    return page;
                     }
                 }
-                page.total = (int)ToLong(modsObj["totalCount"]);
-                page.offset = offset + raw;
-                page.hasMore = raw > 0 && page.offset < page.total;
-                RememberLatestList(page.mods);
-                return page;
-            }
-            catch (ApiException) { throw; }
-            catch (Exception e)
-            {
-                if (search != null) throw;
-                Log.Warn("GraphQL 列表失败，回退 v1：" + e.Message);
-                if (offset > 0)
+                catch (ApiException ae)
                 {
-                    StoreListPage empty = new StoreListPage();
-                    empty.offset = offset; empty.total = 0; empty.hasMore = false;
-                    return empty;
+                    last = ae;
+                    if (ae.status == 401 || ae.status == 403) throw;
                 }
-                StoreListPage fallback = new StoreListPage();
-                List<NexusModInfo> l = FetchList(kind);
-                fallback.mods.AddRange(l); fallback.total = l.Count; fallback.offset = l.Count; fallback.hasMore = false;
-                return fallback;
+                catch (Exception e) { last = e; }
+                if (attempt < 2)
+                {
+                    try { Thread.Sleep(350 * (attempt + 1)); } catch { }
+                }
             }
+            Log.Warn("GraphQL 列表失败：" + (last != null ? last.Message : "unknown"));
+            throw new ApiException(0, B("Nexus 列表加载失败，请点击重试。", "Could not load the Nexus list; please retry."));
         }
 
         private static NexusModInfo MapGraphqlMod(JObject n)
@@ -691,13 +707,13 @@ namespace UCCS2
             InitTls();
             HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
             req.Method = "POST";
-            req.UserAgent = "CSTCU/0.2.1";
+            req.UserAgent = "CSTCU/0.2.2";
             req.Accept = "application/json";
             req.ContentType = "application/json";
             req.Timeout = 25000;
             req.ReadWriteTimeout = 25000;
             req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
-            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.1"; } catch { }
+            try { req.Headers["Application-Name"] = "CSTCU"; req.Headers["Application-Version"] = "0.2.2"; } catch { }
             if (api)
             {
                 string key = ApiKey;
@@ -1000,7 +1016,7 @@ namespace UCCS2
                 InitTls();
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(job.url);
                 req.Method = "GET";
-                req.UserAgent = "CSTCU/0.2.1";
+                req.UserAgent = "CSTCU/0.2.2";
                 req.Timeout = 60000;
                 req.ReadWriteTimeout = 60000;
                 req.AllowAutoRedirect = true;
@@ -1155,7 +1171,7 @@ namespace UCCS2
             {
                 InitTls();
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.Method = "HEAD"; req.UserAgent = "CSTCU/0.2.1"; req.Timeout = 20000; req.AllowAutoRedirect = true;
+                req.Method = "HEAD"; req.UserAgent = "CSTCU/0.2.2"; req.Timeout = 20000; req.AllowAutoRedirect = true;
                 using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse()) return resp.ContentLength > 0 ? resp.ContentLength : 0;
             }
             catch { return 0; }
@@ -1278,10 +1294,9 @@ namespace UCCS2
             {
                 try
                 {
-                    List<NexusModInfo> hot = FetchList("trending");
-                    List<NexusModInfo> latest = FetchList("latest");
-                    RememberLatestList(hot); RememberLatestList(latest);
-                    Log.Info("商城：后台刷新 Nexus 列表完成（热门 " + hot.Count + "，最新 " + latest.Count + "）。");
+                    StoreListPage hotPage = FetchListPage("trending", 0, 10);
+                    StoreListPage latestPage = FetchListPage("latest", 0, 10);
+                    Log.Info("商城：后台刷新 Nexus 列表完成（热门 " + hotPage.mods.Count + "，最新 " + latestPage.mods.Count + "）。");
                 }
                 catch (Exception e) { Log.Warn("商城后台刷新失败：" + e.Message); }
             });

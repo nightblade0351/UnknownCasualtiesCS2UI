@@ -14,6 +14,7 @@ namespace UCCS2
         private RectTransform _viewport, _content;
         private WheelScroller _scroll;
         private Text _countLabel;
+        private float _retryAt;
 
         private const float TileW = 176f, Cover = 176f, CellH = 232f, GapX = 12f, GapY = 12f;
 
@@ -46,15 +47,22 @@ namespace UCCS2
             Rebuild();
         }
 
+        public override void Tick()
+        {
+            if (_retryAt > 0f && Time.unscaledTime >= _retryAt) Rebuild();
+        }
+
         private void Rebuild()
         {
             Ui.Clear(_content);
             SettingDropdown sd = GameBridge.MusicBoxDropdown;
-            if (sd == null || sd.choices == null || sd.choices.Length == 0)
+            if (sd == null)
             {
-                if (_countLabel != null) _countLabel.text = I18n.T("tip.notinstalled");
+                _countLabel.text = GameBridge.MusicBoxInstalled ? "" : I18n.T("tip.notinstalled");
+                _retryAt = Time.unscaledTime + 1f;
                 return;
             }
+            _retryAt = 0f;
             string dataDir = GameBridge.MusicBoxDataDir();
             int count = sd.choices.Length;
             if (_countLabel != null)
@@ -72,7 +80,7 @@ namespace UCCS2
                 float y = row * (CellH + GapY);
                 bool sel = i == equipped;
                 string title = i == 0 ? I18n.T("music.default") : sd.choices[i];
-                string folder = i == 0 ? null : Path.Combine(dataDir, sd.choices[i]);
+                string folder = i == 0 || string.IsNullOrEmpty(dataDir) ? null : Path.Combine(dataDir, sd.choices[i]);
                 BuildTile(_content, x, y, title, folder, sel, delegate { Equip(idx); });
             }
             int rows = (count + cols - 1) / cols;

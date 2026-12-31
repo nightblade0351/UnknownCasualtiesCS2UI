@@ -922,18 +922,13 @@ namespace UCCS2
                 Ui.Place(dh.rectTransform, Ui.TL, Ui.TL, 8f, -y - 8f, 600f, 28f);
                 y += 30f;
                 string shown = desc.Length > 9000 ? desc.Substring(0, 9000) + "\n…" : desc;
-                float lines = 0f;
-                try
-                {
-                    string[] parts = shown.Split('\n');
-                    for (int i = 0; i < parts.Length; i++) lines += Mathf.Max(1f, Mathf.Ceil(parts[i].Length / 96f));
-                }
-                catch { lines = 12f; }
-                float h = Mathf.Clamp(lines * 23f + 14f, 50f, 9000f);
                 Text dt = Ui.Txt(_content, "DDesc", shown, 15, 0xcfe0ee, TextAnchor.UpperLeft);
-                Ui.Place(dt.rectTransform, Ui.TL, Ui.TL, 8f, -y, 1650f, h);
+                Ui.Place(dt.rectTransform, Ui.TL, Ui.TL, 8f, -y, 1650f, 100f);
                 Ui.Wrap(dt);
                 dt.verticalOverflow = VerticalWrapMode.Overflow;
+                float h = 100f;
+                try { h = Mathf.Clamp(dt.preferredHeight + 8f, 40f, 9000f); } catch { h = 100f; }
+                dt.rectTransform.sizeDelta = new Vector2(1650f, h);
                 y += h + 14f;
             }
             else if (!loading)
@@ -963,14 +958,54 @@ namespace UCCS2
             if (string.IsNullOrEmpty(s)) return "";
             try
             {
+                s = s.Replace("\r\n", "\n").Replace('\r', '\n');
+                // Nexus 描述里混入的 HTML / [br] / 实体：先把块级标签换成换行、行内标签去掉。
+                // Nexus 常在行内 [code] 前插入 <br />（如 “GUID\n<br />[code]com...[/code]”），合并成空格而不是断行。
+                s = Regex.Replace(s, @"\s*<br\s*/?>\s*(?=\[code\])", " ", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"<li[^>]*>", "\n• ", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"<hr[^>]*>", "\n", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"<img[^>]*>", "", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"<a\b[^>]*>(.*?)</a>", "$1", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                s = Regex.Replace(s, @"</?(p|div|tr|table|ul|ol|li|h[1-6]|blockquote)[^>]*>", "\n", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"<[^>]{1,200}>", "", RegexOptions.Singleline);
+                // BBCode：保留文字，去掉标签；块级标签转成段落。
                 s = Regex.Replace(s, @"\[img\].*?\[/img\]", "", RegexOptions.IgnoreCase | RegexOptions.Singleline);
                 s = Regex.Replace(s, @"\[url=[^\]]*\](.*?)\[/url\]", "$1", RegexOptions.IgnoreCase | RegexOptions.Singleline);
-                s = Regex.Replace(s, @"\[/?(b|i|u|s|center|left|right|quote|code|spoiler|list|size|color|font|heading|line|hr|youtube|video|table|tr|td|th|sup|sub|abbr|acronym|url|img|email|user|font)\b[^\]]*\]", "", RegexOptions.IgnoreCase);
-                s = Regex.Replace(s, @"\[\*\]", "• ");
+                s = Regex.Replace(s, @"\[url\](.*?)\[/url\]", "$1", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                s = Regex.Replace(s, @"\[code\](.*?)\[/code\]", "$1", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                s = Regex.Replace(s, @"\[heading\](.*?)\[/heading\]", "\n\n$1\n", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+                s = Regex.Replace(s, @"\[/?(quote|list|table|tr|td|th|center|left|right|spoiler|youtube|video|hr|line)\]", "\n", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"\[\*\]", "• ", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"\[/?(b|i|u|s|sup|sub|size|color|font|abbr|acronym)[^\]]*\]", "", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"\[/?(email|user|img|url)\b[^\]]*\]", "", RegexOptions.IgnoreCase);
+                s = s.Replace("[br]", "\n");
                 s = Regex.Replace(s, @"\[[^\]]{1,40}\]", "");
-                s = s.Replace("[br]", "\n").Replace("&nbsp;", " ").Replace("&amp;", "&").Replace("&lt;", "<").Replace("&gt;", ">").Replace("&quot;", "\"");
+                // HTML 实体（&#92; 等）
+                s = System.Net.WebUtility.HtmlDecode(s);
+                s = System.Net.WebUtility.HtmlDecode(s);
+                // Markdown 残留：图片/链接/标题/引用/列表/粗斜体/行内代码。
+                s = Regex.Replace(s, @"!\[([^\]]*)\]\([^)]*\)", "$1", RegexOptions.Singleline);
+                s = Regex.Replace(s, @"\[([^\]]+)\]\([^)]*\)", "$1", RegexOptions.Singleline);
+                s = Regex.Replace(s, @"(?m)^\s{0,3}#{1,6}\s+", "", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"(?m)^\s*>\s?", "", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"(?m)^\s*[-*+]\s+", "• ", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"\*\*(.+?)\*\*", "$1", RegexOptions.Singleline);
+                s = Regex.Replace(s, @"__(.+?)__", "$1", RegexOptions.Singleline);
+                s = Regex.Replace(s, @"~~(.+?)~~", "$1", RegexOptions.Singleline);
+                s = Regex.Replace(s, @"`([^`]+)`", "$1", RegexOptions.Singleline);
+                s = Regex.Replace(s, @"(?m)^\s*([-*_]\s*){3,}$", "", RegexOptions.IgnoreCase);
+                s = Regex.Replace(s, @"\\([\\`*_{}\[\]()#+\-.!])", "$1");
+                // 空白整理：去掉行首尾空格、压缩空行。
+                s = s.Replace("\t", " ");
+                s = Regex.Replace(s, @"[ \t]+\n", "\n");
+                s = Regex.Replace(s, @"\n[ \t]+", "\n");
+                s = Regex.Replace(s, @"[ \t]{2,}", " ");
                 s = Regex.Replace(s, @"\n{3,}", "\n\n");
-                s = Regex.Replace(s, @"[ \t]{3,}", "  ");
+                // 行内代码前的 <br /> 合并后可能留下“（ CSTCU.dll）”这种空格，顺手整理中文标点与间隔号。
+                s = Regex.Replace(s, @"([（(\[])[ \t]+", "$1");
+                s = Regex.Replace(s, @"[ \t]+([）)\]，。、；：！？])", "$1");
+                s = Regex.Replace(s, @"[ \t]*·[ \t]*", " · ");
                 return s.Trim();
             }
             catch { return s; }

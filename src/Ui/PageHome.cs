@@ -15,7 +15,7 @@ namespace UCCS2
         private RawImage _actor, _shadow, _cover;
         private RawImage _glow, _overlayBack, _holidayLights, _holidayTree;
         private Text _difficulty, _music, _placeholder, _diffDesc, _diffHint;
-        private Image _diffArrow;
+        private Image _diffArrow, _musicArrow;
         private RawImage _badge;
         private string _charPrefix = "seat";
         private RectTransform _column;
@@ -149,8 +149,8 @@ namespace UCCS2
 
                     _music = Label(r, "", 16, Ui.TL, 14f, -158f, 232f, 36f, 0xf3f7fc, TextAnchor.MiddleCenter);
                     Label(r, L("打开音乐盒", "Open music kits"), 14, Ui.BL, 15, 12, 190, 22, 0xb6dcf6);
-                    if (GameBridge.MusicBoxInstalled)
-                        Ui.Place(Ui.Icon(r, "Arrow", "right", 0xd3edff, 1, 18).rectTransform, Ui.BR, Ui.BR, -13, 18, 18, 18);
+                    _musicArrow = Ui.Icon(r, "Arrow", "right", 0xd3edff, 1, 18);
+                    Ui.Place(_musicArrow.rectTransform, Ui.BR, Ui.BR, -13, 18, 18, 18);
                     Tint(r);
                 }
             }
@@ -280,8 +280,10 @@ namespace UCCS2
 
             // 音乐盒：卡片直接显示当前装备音乐盒的小封面与名称。
             SettingDropdown sd = GameBridge.MusicBoxDropdown;
+            bool installed = sd != null || GameBridge.MusicBoxInstalled;
+            _musicArrow.gameObject.SetActive(installed);
             int idx = -1; string kitName = ""; string folder = null;
-            if (sd != null && sd.choices != null && sd.choices.Length > 0)
+            if (sd != null)
             {
                 idx = Mathf.Clamp(sd.value, 0, sd.choices.Length - 1);
                 kitName = idx == 0 ? L("游戏默认", "Game default") : sd.choices[idx];
@@ -294,9 +296,9 @@ namespace UCCS2
             }
             else
             {
-                _music.text = L("未安装音乐盒", "Music box mod missing");
+                _music.text = installed ? "" : L("未安装音乐盒", "Music box mod missing");
             }
-            string key = (folder ?? "") + "|" + idx;
+            string key = (folder ?? "") + "|" + idx + "|" + installed;
             if (force || key != _coverKey)
             {
                 _coverKey = key;
@@ -313,7 +315,7 @@ namespace UCCS2
                 _placeholder.gameObject.SetActive(!showCover);
                 string ph;
                 int fs;
-                if (sd == null) { ph = L("未安装", "Missing"); fs = 15; }
+                if (!installed) { ph = L("未安装", "Missing"); fs = 15; }
                 else if (coverState == 2) { ph = I18n.T("music.coverbad"); fs = 14; }
                 else { ph = "?"; fs = 44; }
                 _placeholder.text = ph;
